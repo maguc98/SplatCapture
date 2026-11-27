@@ -20,8 +20,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -f arkit-3dgs-scanner.xcodeproj/project.pbxproj ]; then
-            git clone --depth 1 https://github.com/KuoFengYuan/splatify-anything.git upstream
-            rsync -a --delete --exclude='.git' --exclude='.github/workflows/import-upstream.yml' upstream/ ./
+            git clone --depth 1 https://github.com/KuoFengYuan/splatify-anything.git "$RUNNER_TEMP/upstream"
+            rsync -a --delete --exclude='.git' --exclude='.github' "$RUNNER_TEMP/upstream/" ./
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
