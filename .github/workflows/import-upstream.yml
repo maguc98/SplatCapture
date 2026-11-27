@@ -1,0 +1,27 @@
+name: Import upstream source
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    if: ${{ !contains(github.event.head_commit.message, '[upstream-import-complete]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+      - name: Import upstream source
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/KuoFengYuan/splatify-anything.git upstream
+          rsync -a --delete --exclude='.git' --exclude='.github/workflows/import-upstream.yml' upstream/ ./
+          mkdir -p .github/workflows
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Import upstream Splatify-Anything [upstream-import-complete]"
+          git push
