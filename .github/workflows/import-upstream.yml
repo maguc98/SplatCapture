@@ -1,27 +1,62 @@
-name: Import upstream source
+name: Import upstream and build IPA
 
 on:
   push:
     branches: [main]
+  issues:
+    types: [opened]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  import:
-    if: ${{ !contains(github.event.head_commit.message, '[upstream-import-complete]') }}
-    runs-on: ubuntu-latest
+  import-and-build:
+    runs-on: macos-latest
     steps:
-      - name: Checkout this repository
+      - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Import upstream source
+      - name: Import upstream source if repo is empty
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/KuoFengYuan/splatify-anything.git upstream
-          rsync -a --delete --exclude='.git' --exclude='.github/workflows/import-upstream.yml' upstream/ ./
-          mkdir -p .github/workflows
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "Import upstream Splatify-Anything [upstream-import-complete]"
-          git push
+          if [ ! -f arkit-3dgs-scanner.xcodeproj/project.pbxproj ]; then
+            git clone --depth 1 https://github.com/KuoFengYuan/splatify-anything.git upstream
+            rsync -a --delete --exclude='.git' --exclude='.github/workflows/import-upstream.yml' upstream/ ./
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Import upstream Splatify-Anything [upstream-import-complete]"
+            git push
+          else
+            echo "Upstream source already imported; skipping."
+          fi
+      - name: Show Xcode version and schemes
+        run: |
+          xcodebuild -version
+          xcodebuild -list -project arkit-3dgs-scanner.xcodeproj
+      - name: Build app for iOS device (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project arkit-3dgs-scanner.xcodeproj -scheme arkit-3dgs-scanner -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build | tee build.log
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData -path '*/Build/Products/Release-iphoneos/arkit-3dgs-scanner.app' -print -quit)
+          test -n "$APP_PATH"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -r SplatCapture-unsigned.ipa Payload
+          rm -rf Payload
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SplatCapture-unsigned-IPA
+          path: SplatCapture-unsigned.ipa
+          retention-days: 14
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Xcode-build-log
+          path: build.log
+          retention-days: 14
