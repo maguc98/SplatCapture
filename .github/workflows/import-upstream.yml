@@ -3,9 +3,11 @@ name: Import upstream and build IPA
 on:
   push:
     branches: [main]
-  issues:
-    types: [opened]
   workflow_dispatch:
+
+concurrency:
+  group: splatcapture-ipa-build
+  cancel-in-progress: true
 
 permissions:
   contents: write
