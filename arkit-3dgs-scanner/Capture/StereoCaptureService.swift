@@ -57,7 +57,7 @@ nonisolated struct StereoKeyframe: @unchecked Sendable {
     let poseMatchValid: Bool
 }
 
-final class StereoCaptureService: NSObject, @unchecked Sendable {
+nonisolated final class StereoCaptureService: NSObject, @unchecked Sendable {
     private enum CaptureError: LocalizedError {
         case unsupported
         case devicesUnavailable
