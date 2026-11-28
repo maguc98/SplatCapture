@@ -487,6 +487,10 @@ final class CaptureController: NSObject, ObservableObject {
         sessionState = map == nil ? .initializing : .relocalizing
         arView?.session.run(CaptureSessionConfiguration.make(config: config, useLiDAR: hasLiDAR, initialWorldMap: map),
                            options: [.resetTracking, .removeExistingAnchors])
+        hasPendingSessionInterruption = false
+        trackingDiagnostic = map == nil
+            ? L10n.text("ARKit 正在初始化环境追蹤")
+            : L10n.text("ARKit 正在重新定位")
         logVideoFormats()
         // 曝光上限要在取景階段就設好，AE 才有時間在上限內收斂；
         // session.run 會重設裝置設定，故必須在 run 之後。
