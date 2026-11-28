@@ -7,7 +7,6 @@
 //  actor 序列化 JPEG 編碼與磁碟 I/O，主執行緒只複製相機 buffer。
 //  實際排隊、編碼與寫檔耗時分別量測；不假設固定照片 FPS 或真機耗時。
 //  背壓由 CaptureController.pendingWrites 控制，佇列滿時直接跳過該幀。
-//
 
 import Foundation
 import CoreImage
@@ -16,6 +15,7 @@ import ImageIO
 
 actor FrameWriter {
 
+    private let sessionDir: URL
     private let imagesDir: URL
     private let depthDir: URL?
     private var posesHandle: FileHandle?
@@ -27,8 +27,14 @@ actor FrameWriter {
     private let encoder: JSONEncoder
     private(set) var records: [FrameRecord] = []
 
+    // Stereo is an auxiliary sidecar, not part of primary ARKit poses.
+    private var stereoImagesDir: URL?
+    private var stereoRecordsHandle: FileHandle?
+    private var stereoFrameIndex = 0
+
     init(sessionDir: URL, saveDepth: Bool, jpegQuality: Double,
          denoiseISOThreshold: Double = .infinity, denoiseMaxNoiseLevel: Double = 0) throws {
+        self.sessionDir = sessionDir
         self.jpegQuality = jpegQuality
         self.denoiseISOThreshold = denoiseISOThreshold
         self.denoiseMaxNoiseLevel = denoiseMaxNoiseLevel
@@ -54,11 +60,13 @@ actor FrameWriter {
     }
 
     enum WriteError: LocalizedError {
-        case closed, jpegEncoding
+        case closed, jpegEncoding, stereoNotPrepared, stereoJpegEncoding
         var errorDescription: String? {
             switch self {
             case .closed: return L10n.text("掃描檔案已關閉")
             case .jpegEncoding: return L10n.text("無法編碼影像")
+            case .stereoNotPrepared: return L10n.text("雙攝輔助資料夾尚未準備")
+            case .stereoJpegEncoding: return L10n.text("無法編碼超廣角影像")
             }
         }
     }
@@ -120,6 +128,71 @@ actor FrameWriter {
                            fileWriteMS: (ProcessInfo.processInfo.systemUptime - encodedAt) * 1000)
     }
 
+    /// Prepare a separate sidecar. Existing records are appended when the user resumes a scan.
+    func prepareStereo(metadata: StereoCameraMetadata) throws {
+        let stereoDir = sessionDir.appendingPathComponent("stereo", isDirectory: true)
+        let imagesDir = stereoDir.appendingPathComponent("ultra_wide", isDirectory: true)
+        try FileManager.default.createDirectory(at: imagesDir, withIntermediateDirectories: true)
+
+        let cameraURL = stereoDir.appendingPathComponent("camera.json")
+        let cameraData = try encoder.encode(metadata)
+        try cameraData.write(to: cameraURL, options: [.atomic])
+
+        let recordsURL = stereoDir.appendingPathComponent("frames.jsonl")
+        if stereoRecordsHandle == nil {
+            if FileManager.default.fileExists(atPath: recordsURL.path),
+               let existing = try? Data(contentsOf: recordsURL) {
+                stereoFrameIndex = existing.reduce(into: 0) { count, byte in
+                    if byte == 0x0A { count += 1 }
+                }
+            } else {
+                FileManager.default.createFile(atPath: recordsURL.path, contents: nil)
+            }
+            stereoRecordsHandle = try FileHandle(forWritingTo: recordsURL)
+            try stereoRecordsHandle?.seekToEnd()
+        }
+        stereoImagesDir = imagesDir
+    }
+
+    /// Encode and append one ultra-wide frame. Invalid pose matches are still retained,
+    /// but their pose fields stay nil and poseMatchValid is false.
+    func writeStereo(_ packet: StereoKeyframe) throws {
+        guard let stereoImagesDir, let stereoRecordsHandle else {
+            throw WriteError.stereoNotPrepared
+        }
+        let nextID = stereoFrameIndex + 1
+        let filename = String(format: "ultra_%06d.jpg", nextID)
+        let image = CIImage(cvPixelBuffer: packet.pixelBuffer)
+        let qualityKey = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
+        guard let jpeg = ciContext.jpegRepresentation(of: image, colorSpace: colorSpace,
+                                                      options: [qualityKey: jpegQuality]) else {
+            throw WriteError.stereoJpegEncoding
+        }
+        try jpeg.write(to: stereoImagesDir.appendingPathComponent(filename), options: [.atomic])
+
+        let record = StereoFrameRecord(
+            id: nextID,
+            imageFile: "ultra_wide/\(filename)",
+            captureTimestamp: packet.captureTimestamp,
+            timestampClock: packet.timestampClock,
+            matchedARFrameTimestamp: packet.matchedARFrameTimestamp,
+            timestampDeltaMS: packet.timestampDeltaMS,
+            wideCameraToWorld: packet.wideCameraToWorld,
+            ultraWideIntrinsicsColumnMajor: packet.ultraWideIntrinsicsColumnMajor,
+            width: packet.width,
+            height: packet.height,
+            poseMatchValid: packet.poseMatchValid
+        )
+        var line = try encoder.encode(record)
+        line.append(0x0A)
+        try stereoRecordsHandle.write(contentsOf: line)
+        stereoFrameIndex = nextID
+    }
+
+    func flushStereo() {
+        try? stereoRecordsHandle?.synchronize()
+    }
+
     /// ISO → 降噪強度。門檻以下回 nil（完全不套濾鏡，連 GPU pass 都省）。
     /// 強度隨 ISO 以 log2 內插：門檻處 0、4× 門檻處封頂。
     /// 用 log 而非線性，是因為雜訊的標準差大致 ∝ √ISO、感知上也是對數的。
@@ -143,6 +216,9 @@ actor FrameWriter {
     func finish() -> [FrameRecord] {
         try? posesHandle?.close()
         posesHandle = nil
+        try? stereoRecordsHandle?.synchronize()
+        try? stereoRecordsHandle?.close()
+        stereoRecordsHandle = nil
         return records
     }
 }
