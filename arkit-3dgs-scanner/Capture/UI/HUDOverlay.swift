@@ -32,10 +32,126 @@ struct HUDOverlay: View {
     @State private var trailingWidth: CGFloat = 0
     @State private var showAdvanced = false
     @State private var summaryExpanded = false
+    /// Live point-cloud mini preview position, persisted independently from the camera HUD.
+    @AppStorage("capture.livePointCloud.offsetX") private var livePointCloudOffsetX = 0.0
+    @AppStorage("capture.livePointCloud.offsetY") private var livePointCloudOffsetY = 0.0
+    @State private var livePointCloudDragOrigin = CGSize.zero
+    @State private var isDraggingLivePointCloud = false
     /// 手勢說明只在剛進入檢視時短暫出現。
     @State private var showGestureHint = true
 
     private var landscape: Bool { verticalSizeClass == .compact }
+
+    /// A movable mini point-cloud window. Its slim handle is the only drag target, so
+    /// dragging the camera preview or the shutter keeps its existing gestures.
+    private var livePointCloudFloatingPanel: some View {
+        GeometryReader { proxy in
+            let panelWidth: CGFloat = 142
+            let panelHeight: CGFloat = 100
+            let handleHeight: CGFloat = 20
+            let stackHeight = panelHeight + 6 + handleHeight
+            let defaultX = DS.Space.m + panelWidth / 2
+            // Keep the preview itself at the former bottom offset; the handle sits below it.
+            let defaultY = proxy.size.height - 150 - stackHeight / 2
+            let minX = panelWidth / 2 + 8
+            let maxX = max(minX, proxy.size.width - panelWidth / 2 - 8)
+            let minY = stackHeight / 2 + 8
+            let maxY = max(minY, proxy.size.height - stackHeight / 2 - 8)
+            let centerX = min(max(defaultX + livePointCloudOffsetX, minX), maxX)
+            let centerY = min(max(defaultY + livePointCloudOffsetY, minY), maxY)
+
+            VStack(spacing: 6) {
+                LivePointCloudMiniPreview(controller: controller)
+                    .frame(width: panelWidth, height: panelHeight)
+                    .overlay {
+                        if controller.livePreviewPointCount == 0 {
+                            VStack(spacing: 5) {
+                                Image(systemName: controller.trackingReady
+                                      ? "point.3.connected.trianglepath.dotted"
+                                      : "pause.circle")
+                                    .font(.title3.weight(.medium))
+                                    .foregroundStyle(.white.opacity(0.78))
+                                Text(controller.trackingReady
+                                     ? L10n.text("等待点云数据")
+                                     : L10n.text("等待追踪恢复"))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.88))
+                                Text(controller.trackingReady
+                                     ? L10n.text("缓慢移动手机以生成点云")
+                                     : L10n.text("追踪恢复后将显示"))
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.6))
+                                    .multilineTextAlignment(.center)
+                            }
+                            .padding(8)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(.black.opacity(0.22))
+                            .allowsHitTesting(false)
+                        }
+                    }
+                    .overlay(alignment: .topLeading) {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(controller.livePreviewPointCount > 0
+                                      ? DS.Palette.success : DS.Palette.textTertiary)
+                                .frame(width: 5, height: 5)
+                            Text(L10n.text("实时点云"))
+                                .font(.caption2.weight(.semibold))
+                            Text(controller.livePreviewPointCount.formatted())
+                                .font(.caption2.monospacedDigit())
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.52), in: Capsule())
+                        .padding(5)
+                        .allowsHitTesting(false)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(.white.opacity(0.22), lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+
+                Capsule()
+                    .fill(.white.opacity(isDraggingLivePointCloud ? 0.9 : 0.52))
+                    .frame(width: 38, height: 5)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: handleHeight)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 1)
+                            .onChanged { value in
+                                if !isDraggingLivePointCloud {
+                                    livePointCloudDragOrigin = CGSize(
+                                        width: livePointCloudOffsetX,
+                                        height: livePointCloudOffsetY
+                                    )
+                                    isDraggingLivePointCloud = true
+                                }
+                                livePointCloudOffsetX = Double(livePointCloudDragOrigin.width + value.translation.width)
+                                livePointCloudOffsetY = Double(livePointCloudDragOrigin.height + value.translation.height)
+                            }
+                            .onEnded { value in
+                                let rawX = defaultX + livePointCloudDragOrigin.width + value.translation.width
+                                let rawY = defaultY + livePointCloudDragOrigin.height + value.translation.height
+                                let clampedX = min(max(rawX, minX), maxX)
+                                let clampedY = min(max(rawY, minY), maxY)
+                                livePointCloudOffsetX = Double(clampedX - defaultX)
+                                livePointCloudOffsetY = Double(clampedY - defaultY)
+                                isDraggingLivePointCloud = false
+                            }
+                    )
+                    .accessibilityElement()
+                    .accessibilityLabel(L10n.text("按住横条拖动实时点云窗口"))
+            }
+            .frame(width: panelWidth, height: stackHeight)
+            .position(x: centerX, y: centerY)
+            .shadow(color: .black.opacity(isDraggingLivePointCloud ? 0.28 : 0.12),
+                    radius: isDraggingLivePointCloud ? 12 : 5, y: 3)
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -50,28 +166,7 @@ struct HUDOverlay: View {
             if controller.phase == .scanning { toolRail }
             bottomCluster
             if controller.phase == .scanning {
-                LivePointCloudMiniPreview(controller: controller)
-                    .frame(width: 142, height: 100)
-                    .overlay(alignment: .topLeading) {
-                        HStack(spacing: 4) {
-                            Circle().fill(DS.Palette.success).frame(width: 5, height: 5)
-                            Text(L10n.text("实时点云"))
-                                .font(.caption2.weight(.semibold))
-                            Text(controller.livePreviewPointCount.formatted())
-                                .font(.caption2.monospacedDigit())
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 4)
-                        .background(.black.opacity(0.48), in: Capsule())
-                        .padding(5)
-                        .allowsHitTesting(false)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
-                    .padding(.leading, DS.Space.m)
-                    .padding(.bottom, 176)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                livePointCloudFloatingPanel
                     .transition(.opacity.combined(with: .scale(scale: 0.92)))
                     .zIndex(4)
             }
