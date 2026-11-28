@@ -51,6 +51,21 @@ struct HUDOverlay: View {
             if controller.phase == .scanning {
                 LivePointCloudMiniPreview(controller: controller)
                     .frame(width: 142, height: 100)
+                    .overlay(alignment: .topLeading) {
+                        HStack(spacing: 4) {
+                            Circle().fill(DS.Palette.success).frame(width: 5, height: 5)
+                            Text(L10n.text("实时点云"))
+                                .font(.caption2.weight(.semibold))
+                            Text(controller.livePreviewPointCount.formatted())
+                                .font(.caption2.monospacedDigit())
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.48), in: Capsule())
+                        .padding(5)
+                        .allowsHitTesting(false)
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
                     .padding(.leading, DS.Space.m)
