@@ -302,6 +302,26 @@ final class CaptureController: NSObject, ObservableObject {
         }
     }
 
+    private static func trackingDiagnosticText(for state: ARCamera.TrackingState) -> String {
+        switch state {
+        case .normal:
+            return L10n.text("ARKit 原始追蹤狀態：正常")
+        case .notAvailable:
+            return L10n.text("ARKit 原始追蹤狀態：不可用")
+        case .limited(let reason):
+            switch reason {
+            case .initializing: return L10n.text("ARKit 正在初始化環境追蹤")
+            case .relocalizing: return L10n.text("ARKit 正在重新定位")
+            case .excessiveMotion: return L10n.text("ARKit 偵測到移動過快")
+            case .insufficientFeatures: return L10n.text("ARKit 偵測到可追蹤紋理不足")
+            case .insufficientLight: return L10n.text("ARKit 偵測到光線不足")
+            @unknown default: return L10n.text("ARKit 追蹤受限，原因未知")
+            }
+        @unknown default:
+            return L10n.text("ARKit 追蹤狀態未知")
+        }
+    }
+
     private func resumeTracking() {
         guard isAttached, !isInBackground, let session = arView?.session else { return }
         trackingStability.reset()
@@ -1505,10 +1525,23 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
         switch frame.camera.trackingState {
         case .normal:
             let stable = trackingStability.accepts(isNormal: continuous, timestamp: frame.timestamp)
+            if !continuous {
+                trackingDiagnostic = L10n.text("ARKit 原始狀態正常，但姿態連續性檢查未通過")
+            } else if !stable {
+                trackingDiagnostic = L10n.text("ARKit 原始狀態正常，正在累積 0.6 秒穩定追蹤")
+            } else {
+                trackingDiagnostic = L10n.text("ARKit 追蹤正常，已允許採集")
+            }
             nextState = stable ? .ready : (sessionState == .relocalizing ? .relocalizing : .initializing)
-        case .limited(.relocalizing): nextState = .relocalizing
-        case .limited(.initializing): nextState = .initializing
-        default: nextState = .limited
+        case .limited(.relocalizing):
+            trackingDiagnostic = Self.trackingDiagnosticText(for: frame.camera.trackingState)
+            nextState = .relocalizing
+        case .limited(.initializing):
+            trackingDiagnostic = Self.trackingDiagnosticText(for: frame.camera.trackingState)
+            nextState = .initializing
+        default:
+            trackingDiagnostic = Self.trackingDiagnosticText(for: frame.camera.trackingState)
+            nextState = .limited
         }
         if case .normal = frame.camera.trackingState { } else { trackingStability.reset() }
         if sessionState != nextState { sessionState = nextState }
@@ -1731,6 +1764,7 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
         // rear camera for the production scan; a second MultiCam session must never keep it.
         stopStereoCapture()
         sessionState = .interrupted
+        trackingDiagnostic = L10n.text("ARSession 已收到系統中斷事件，正在釋放相機並恢復")
         scanNotice = L10n.text("ARKit 相機工作階段遭到系統中斷，已釋放雙攝輔助相機並準備重新啟動追蹤。")
         print("[ARSession] interrupted phase=\(phase) stereoRunning=\(stereoCapture != nil)")
 
@@ -1750,7 +1784,12 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
             guard self.isAttached, !self.isInBackground,
                   self.scanGeneration == generation,
                   self.sessionState == .interrupted else { return }
-            print("[ARSession] interruption callback timeout; re-running configuration without reset")
+            guard self.trackingRecoveryAttempts < 2 else {
+                self.trackingDiagnostic = L10n.text("ARKit 自動恢復已重試兩次仍未成功，請退出掃描頁後重新開啟相機")
+                return
+            }
+            self.trackingRecoveryAttempts += 1
+            print("[ARSession] interruption callback timeout; restart attempt=\\(self.trackingRecoveryAttempts)")
             self.resumeTracking()
         }
     }
@@ -1763,6 +1802,7 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
         poseContinuity.reset()
         sparseTrackingEpoch += 1
         sessionState = .relocalizing
+        trackingDiagnostic = L10n.text("系統中斷已結束，正在恢復 ARKit 影格")
         shutter.reset()
 
         let stopTask = stereoStopTask
@@ -1776,9 +1816,15 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
         }
     }
 
+    func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
+        trackingDiagnostic = Self.trackingDiagnosticText(for: camera.trackingState)
+        print("[ARSession] trackingState=\\(trackingDiagnostic)")
+    }
+
     func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
+        trackingDiagnostic = L10n.text("ARKit 啟動失敗：\\(error.localizedDescription)")
         sessionState = .failed(error.localizedDescription)
         if phase == .scanning {
             scanNotice = L10n.text("相機追蹤中斷，已停止掃描並保留資料。匯出後請開始新掃描。")
