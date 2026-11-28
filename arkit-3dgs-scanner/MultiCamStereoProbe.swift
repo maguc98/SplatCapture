@@ -109,8 +109,8 @@ final class MultiCamStereoProbe: NSObject, ObservableObject {
                 report += "\n\n失败：视频输入端口不存在。"
                 return
             }
-            let wideConnection = AVCaptureConnection(inputPort: widePort, output: wideOutput)
-            let ultraConnection = AVCaptureConnection(inputPort: ultraPort, output: ultraOutput)
+            let wideConnection = AVCaptureConnection(inputPorts: [widePort], output: wideOutput)
+            let ultraConnection = AVCaptureConnection(inputPorts: [ultraPort], output: ultraOutput)
             guard session.canAddConnection(wideConnection), session.canAddConnection(ultraConnection) else {
                 session.commitConfiguration()
                 report += "\n\n失败：无法连接两路视频输出。"
