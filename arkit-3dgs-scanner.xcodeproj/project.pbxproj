@@ -86,12 +86,13 @@
 				};
 			};
 			buildConfigurationList = 2EF3623F3008B6C7000B089C /* Build configuration list for PBXProject "arkit-3dgs-scanner" */;
-			developmentRegion = "zh-Hant";
+			developmentRegion = "zh-Hans";
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
 				Base,
 				"zh-Hant",
+				"zh-Hans",
 			);
 			mainGroup = 2EF3623B3008B6C7000B089C;
 			minimizedProjectReferenceProxies = 1;
