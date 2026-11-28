@@ -5,7 +5,7 @@ import ARKit
 
 /// Home: what the app does, one prominent capture action, and the scan history one tap away.
 struct ContentView: View {
-    @AppStorage(AppLanguage.preferenceKey) private var language = AppLanguage.traditionalChinese.rawValue
+    @AppStorage(AppLanguage.preferenceKey) private var language = AppLanguage.simplifiedChinese.rawValue
     @State private var showCapture = false
     @ObservedObject private var trainingCenter = TrainingCenter.shared
     @State private var showGuide = false
