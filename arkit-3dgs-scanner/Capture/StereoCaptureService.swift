@@ -18,8 +18,13 @@ nonisolated struct StereoCameraMetadata: Codable, Sendable {
     var ultraWideCameraName: String
     var ultraWideCameraDeviceID: String
     var wideFromUltraWideExtrinsicBase64: String?
-    var extrinsicDirection: String = "AVCaptureDevice.extrinsicMatrix(from: ultraWide, to: wide)"
-    var extrinsicRepresentation: String = "Raw AVFoundation Data bytes; preserve without reinterpretation until validated."
+    /// Rotation R in column-major order (nine Float32 values converted to Double).
+    var wideFromUltraWideRotationColumnMajor: [Double]?
+    /// Translation t in millimeters, as defined by AVFoundation.
+    var wideFromUltraWideTranslationMillimeters: [Double]?
+    var wideFromUltraWideBaselineMillimeters: Double?
+    var extrinsicDirection: String = "X_wide = R * X_ultraWide + t; source=ultraWide, destination=wide."
+    var extrinsicRepresentation: String = "matrix_float4x3 column-major: 3x3 rotation followed by 3x1 translation; translation unit=millimeter."
     var timestampMapping: String = "AVCaptureSession.synchronizationClock -> CMClockGetHostTimeClock; matched against ARFrame.timestamp."
     var poseMatchToleranceMS: Double = 30
     var imageOrientation: String = "sensor_native"
@@ -111,14 +116,43 @@ nonisolated final class StereoCaptureService: NSObject, @unchecked Sendable {
         wideDevice = wide
         ultraWideDevice = ultra
         let extrinsic = AVCaptureDevice.extrinsicMatrix(from: ultra, to: wide)
+        let components = Self.extrinsicComponents(extrinsic)
         metadata = StereoCameraMetadata(
             wideCameraName: wide.localizedName,
             wideCameraDeviceID: wide.uniqueID,
             ultraWideCameraName: ultra.localizedName,
             ultraWideCameraDeviceID: ultra.uniqueID,
-            wideFromUltraWideExtrinsicBase64: extrinsic?.base64EncodedString()
+            wideFromUltraWideExtrinsicBase64: extrinsic?.base64EncodedString(),
+            wideFromUltraWideRotationColumnMajor: components?.rotation,
+            wideFromUltraWideTranslationMillimeters: components?.translationMillimeters,
+            wideFromUltraWideBaselineMillimeters: components?.baselineMillimeters
         )
         super.init()
+    }
+
+    private struct ExtrinsicComponents {
+        var rotation: [Double]
+        var translationMillimeters: [Double]
+        var baselineMillimeters: Double
+    }
+
+    /// Apple's API returns matrix_float4x3: four column vectors of three Float32 values.
+    /// Keep the original Data too; this decoded form is metadata only, not yet a validated
+    /// ARKit camera-to-world transform.
+    private static func extrinsicComponents(_ data: Data?) -> ExtrinsicComponents? {
+        let stride = MemoryLayout<Float>.size
+        guard let data, data.count == stride * 12 else { return nil }
+        let values = data.withUnsafeBytes { raw -> [Double] in
+            (0..<12).map { index in
+                Double(raw.loadUnaligned(fromByteOffset: index * stride, as: Float.self))
+            }
+        }
+        guard values.allSatisfy(\.isFinite) else { return nil }
+        let translation = Array(values[9..<12])
+        let length = sqrt(translation.reduce(0.0) { $0 + $1 * $1 })
+        return ExtrinsicComponents(rotation: Array(values[0..<9]),
+                                   translationMillimeters: translation,
+                                   baselineMillimeters: length)
     }
 
     func recordARFrame(timestamp: Double, cameraToWorld: [Double]) {
