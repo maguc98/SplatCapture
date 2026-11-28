@@ -7,6 +7,7 @@ import ARKit
 struct ContentView: View {
     @AppStorage(AppLanguage.preferenceKey) private var language = AppLanguage.simplifiedChinese.rawValue
     @State private var showCapture = false
+    @State private var showStereoProbe = false
     @ObservedObject private var trainingCenter = TrainingCenter.shared
     @State private var showGuide = false
     @State private var showHistory = false
@@ -36,6 +37,9 @@ struct ContentView: View {
                 }
                 .navigationDestination(isPresented: $showHistory) {
                     ScanHistoryView(revision: libraryRevision)
+                }
+                .navigationDestination(isPresented: $showStereoProbe) {
+                    MultiCamStereoProbeView()
                 }
                 .navigationDestination(item: $trainingScan) { scan in
                     GaussianTrainingView(scan: scan) { libraryRevision += 1 }
@@ -82,6 +86,7 @@ struct ContentView: View {
                         .foregroundStyle(DS.Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                stereoProbeCard
                 historyCard
                 if scanCount == 0 {
                     // First run: the steps stay visible until the first scan is saved.
@@ -107,6 +112,27 @@ struct ContentView: View {
         }
         .dsCanvas()
         .safeAreaInset(edge: .bottom) { startBar }
+    }
+
+    private var stereoProbeCard: some View {
+        Button { showStereoProbe = true } label: {
+            HStack(spacing: DS.Space.m) {
+                Image(systemName: "camera.aperture")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(DS.Palette.accent)
+                    .frame(width: 48, height: 48)
+                    .background(DS.Palette.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("雙攝深度研究測試").font(.headline).foregroundStyle(DS.Palette.textPrimary)
+                    Text("檢查廣角 + 超廣角同步，以及 ARKit 共存")
+                        .font(.subheadline).foregroundStyle(DS.Palette.textSecondary)
+                }
+                Spacer(minLength: DS.Space.xs)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(DS.Palette.textTertiary)
+            }
+            .dsCard(padding: DS.Space.m + 2)
+        }
+        .buttonStyle(DSCardButtonStyle())
     }
 
     /// Scan history opens only when asked for.
