@@ -318,7 +318,6 @@ final class CaptureController: NSObject, ObservableObject {
             case .relocalizing: return L10n.text("ARKit 正在重新定位")
             case .excessiveMotion: return L10n.text("ARKit 偵測到移動過快")
             case .insufficientFeatures: return L10n.text("ARKit 偵測到可追蹤紋理不足")
-            case .insufficientLight: return L10n.text("ARKit 偵測到光線不足")
             @unknown default: return L10n.text("ARKit 追蹤受限，原因未知")
             }
         @unknown default:
