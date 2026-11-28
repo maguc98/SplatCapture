@@ -36,6 +36,26 @@ nonisolated struct StereoPoseSample: Sendable {
     var wideCameraToWorld: [Double]
 }
 
+/// Counts are diagnostic, not proof of stereo calibration. Pose deltas are measured after
+/// converting the MultiCam clock to host monotonic time.
+nonisolated struct StereoCaptureReport: Codable, Sendable {
+    var schemaVersion: Int = 1
+    var sourceFrames: Int
+    var sampleRateDroppedFrames: Int
+    var backpressureDroppedFrames: Int
+    var pixelBufferCopyFailures: Int
+    var poseMatchedFrames: Int
+    var poseUnmatchedFrames: Int
+    var intrinsicsAvailableFrames: Int
+    var intrinsicsMissingFrames: Int
+    var savedFrames: Int
+    var writeFailures: Int
+    var meanPoseDeltaMS: Double?
+    var maxPoseDeltaMS: Double?
+    var poseMatchToleranceMS: Double
+    var configuredMaxFramesPerSecond: Double
+}
+
 nonisolated struct StereoFrameRecord: Codable, Sendable {
     var id: Int
     var imageFile: String
@@ -104,6 +124,22 @@ nonisolated final class StereoCaptureService: NSObject, @unchecked Sendable {
     private let pendingWrites = DispatchGroup()
     // Keep at most two copied frames waiting for JPEG/disk work; never grow memory without bound.
     private let writeSlots = DispatchSemaphore(value: 2)
+    private struct Metrics {
+        var sourceFrames = 0
+        var sampleRateDroppedFrames = 0
+        var backpressureDroppedFrames = 0
+        var pixelBufferCopyFailures = 0
+        var poseMatchedFrames = 0
+        var poseUnmatchedFrames = 0
+        var intrinsicsAvailableFrames = 0
+        var intrinsicsMissingFrames = 0
+        var savedFrames = 0
+        var writeFailures = 0
+        var poseDeltaTotalMS = 0.0
+        var poseDeltaMaxMS = 0.0
+    }
+    private let metricsLock = NSLock()
+    private var metrics = Metrics()
 
     let metadata: StereoCameraMetadata
 
@@ -168,6 +204,35 @@ nonisolated final class StereoCaptureService: NSObject, @unchecked Sendable {
         poseLock.unlock()
     }
 
+    private func updateMetrics(_ update: (inout Metrics) -> Void) {
+        metricsLock.lock()
+        update(&metrics)
+        metricsLock.unlock()
+    }
+
+    private func captureReport() -> StereoCaptureReport {
+        metricsLock.lock()
+        let value = metrics
+        metricsLock.unlock()
+        return StereoCaptureReport(
+            sourceFrames: value.sourceFrames,
+            sampleRateDroppedFrames: value.sampleRateDroppedFrames,
+            backpressureDroppedFrames: value.backpressureDroppedFrames,
+            pixelBufferCopyFailures: value.pixelBufferCopyFailures,
+            poseMatchedFrames: value.poseMatchedFrames,
+            poseUnmatchedFrames: value.poseUnmatchedFrames,
+            intrinsicsAvailableFrames: value.intrinsicsAvailableFrames,
+            intrinsicsMissingFrames: value.intrinsicsMissingFrames,
+            savedFrames: value.savedFrames,
+            writeFailures: value.writeFailures,
+            meanPoseDeltaMS: value.poseMatchedFrames > 0
+                ? value.poseDeltaTotalMS / Double(value.poseMatchedFrames) : nil,
+            maxPoseDeltaMS: value.poseMatchedFrames > 0 ? value.poseDeltaMaxMS : nil,
+            poseMatchToleranceMS: metadata.poseMatchToleranceMS,
+            configuredMaxFramesPerSecond: metadata.maxFramesPerSecond
+        )
+    }
+
     private func setCaptureClock(_ clock: CMClock?) {
         clockLock.lock()
         captureClock = clock
@@ -215,6 +280,7 @@ nonisolated final class StereoCaptureService: NSObject, @unchecked Sendable {
                 continuation.resume()
             }
         }
+        await writer.writeStereoReport(captureReport())
         await writer.flushStereo()
     }
 
@@ -290,6 +356,7 @@ extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
                                    didOutput sampleBuffer: CMSampleBuffer,
                                    from connection: AVCaptureConnection) {
         guard output === ultraWideOutput else { return }
+        updateMetrics { $0.sourceFrames += 1 }
 
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         let timestamp: Double
@@ -308,11 +375,18 @@ extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
         // accidentally consume a sampling interval and discard the next otherwise-valid frame.
         let minimumInterval = 1.0 / metadata.maxFramesPerSecond
         if let last = lastAcceptedTimestamp, timestamp >= last,
-           timestamp - last < minimumInterval { return }
+           timestamp - last < minimumInterval {
+            updateMetrics { $0.sampleRateDroppedFrames += 1 }
+            return
+        }
         // Capture callbacks must never enqueue an unbounded number of full-resolution buffers.
-        guard writeSlots.wait(timeout: .now()) == .success else { return }
+        guard writeSlots.wait(timeout: .now()) == .success else {
+            updateMetrics { $0.backpressureDroppedFrames += 1 }
+            return
+        }
         lastAcceptedTimestamp = timestamp
         guard let source = CMSampleBufferGetImageBuffer(sampleBuffer) else {
+            updateMetrics { $0.pixelBufferCopyFailures += 1 }
             writeSlots.signal()
             return
         }
@@ -327,6 +401,7 @@ extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
         }
         guard let pool = pixelBufferPool,
               let copy = PixelBufferUtil.clone(source, pool: pool) else {
+            updateMetrics { $0.pixelBufferCopyFailures += 1 }
             writeSlots.signal()
             return
         }
@@ -334,6 +409,18 @@ extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
         let match = clockDomain == "host_monotonic" ? nearestPose(to: timestamp) : nil
         let deltaMS = match.map { $0.1 * 1000 }
         let poseValid = deltaMS.map { $0 <= metadata.poseMatchToleranceMS } ?? false
+        let intrinsics = Self.intrinsicValues(from: sampleBuffer)
+        updateMetrics {
+            if poseValid, let deltaMS {
+                $0.poseMatchedFrames += 1
+                $0.poseDeltaTotalMS += deltaMS
+                $0.poseDeltaMaxMS = max($0.poseDeltaMaxMS, deltaMS)
+            } else {
+                $0.poseUnmatchedFrames += 1
+            }
+            if intrinsics != nil { $0.intrinsicsAvailableFrames += 1 }
+            else { $0.intrinsicsMissingFrames += 1 }
+        }
         let record = StereoKeyframe(
             pixelBuffer: copy,
             captureTimestamp: timestamp,
@@ -341,7 +428,7 @@ extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
             matchedARFrameTimestamp: poseValid ? match?.0.timestamp : nil,
             timestampDeltaMS: deltaMS,
             wideCameraToWorld: poseValid ? match?.0.wideCameraToWorld : nil,
-            ultraWideIntrinsicsColumnMajor: Self.intrinsicValues(from: sampleBuffer),
+            ultraWideIntrinsicsColumnMajor: intrinsics,
             width: width,
             height: height,
             poseMatchValid: poseValid
@@ -355,7 +442,9 @@ extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
             do {
                 try await writer.writeStereo(record)
+                updateMetrics { $0.savedFrames += 1 }
             } catch {
+                updateMetrics { $0.writeFailures += 1 }
                 print("[StereoCapture] 超廣角影像寫入失敗：\(error.localizedDescription)")
             }
         }
