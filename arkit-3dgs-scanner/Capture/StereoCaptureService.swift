@@ -250,7 +250,7 @@ extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
         let timestamp: Double
         let clockDomain: String
         if let captureClock {
-            let hostTime = CMClockConvertTime(pts, from: captureClock, to: CMClockGetHostTimeClock())
+            let hostTime = CMSyncConvertTime(pts, from: captureClock, to: CMClockGetHostTimeClock())
             timestamp = CMTimeGetSeconds(hostTime)
             clockDomain = "host_monotonic"
         } else {
