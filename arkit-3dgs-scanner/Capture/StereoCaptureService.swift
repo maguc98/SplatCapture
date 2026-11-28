@@ -193,6 +193,9 @@ final class StereoCaptureService: NSObject, @unchecked Sendable {
         guard session.canAddConnection(wideConnection), session.canAddConnection(ultraConnection) else {
             throw CaptureError.connectionUnavailable
         }
+        // Factory physical-camera extrinsics are only valid for unstabilized image geometry.
+        wideConnection.preferredVideoStabilizationMode = .off
+        ultraConnection.preferredVideoStabilizationMode = .off
         session.addConnection(wideConnection)
         session.addConnection(ultraConnection)
 
