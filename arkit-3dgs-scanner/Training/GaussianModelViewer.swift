@@ -12,9 +12,13 @@ import simd
 nonisolated final class GaussianModelViewer: @unchecked Sendable {
     enum ViewerError: LocalizedError {
         case insufficientMemory(Int)
+        case renderFailed(String)
         var errorDescription: String? {
             switch self {
-            case .insufficientMemory(let mb): return L10n.text("記憶體不足，無法開啟 3DGS 模型（約需 \(mb) MB）。請關閉其他 App 後重試。")
+            case .insufficientMemory(let mb):
+                return L10n.text("記憶體不足，無法開啟 3DGS 模型（約需 \(mb) MB）。請關閉其他 App 後重試。")
+            case .renderFailed(let reason):
+                return L10n.text("3DGS 模型已載入，但預覽渲染失敗：\(reason)")
             }
         }
     }
@@ -94,8 +98,11 @@ nonisolated final class GaussianModelViewer: @unchecked Sendable {
 
     func fitted(width: Int, height: Int) -> (Int, Int) { renderer.fitted(width: width, height: height) }
 
-    /// Renders `request` (orbit views only) asynchronously; `completion` runs on the main queue.
-    func render(_ request: ViewerRequest, completion: @escaping @Sendable (RenderedFrame?, ViewerRequest) -> Void) {
+    /// Renders `request` (orbit views only) asynchronously; completion always runs on main.
+    /// Errors are returned explicitly so the UI never mistakes a failed GPU pass for a load
+    /// that is still in progress.
+    func render(_ request: ViewerRequest,
+                completion: @escaping @Sendable (RenderedFrame?, ViewerRequest, String?) -> Void) {
         lock.lock()
         pending = request
         let start = !busy
@@ -108,13 +115,24 @@ nonisolated final class GaussianModelViewer: @unchecked Sendable {
                 guard let next = pending else { busy = false; lock.unlock(); return }
                 pending = nil
                 lock.unlock()
-                let frame = autoreleasepool { () -> RenderedFrame? in
-                    guard let orbit = next.orbit else { return nil }
-                    let camera = orbit.camera(width: next.width, height: next.height, mipFilter: metadata.mipFilter2D)
+                let outcome = autoreleasepool { () -> (RenderedFrame?, String?) in
+                    guard let orbit = next.orbit else {
+                        return (nil, ViewerError.renderFailed("相机视角尚未准备好").localizedDescription)
+                    }
+                    let camera = orbit.camera(width: next.width, height: next.height,
+                                              mipFilter: metadata.mipFilter2D)
                     let isp = next.mode == .off ? nil : ppisp?.uniforms(frame: nil)
-                    return try? renderer.render(model: model, camera: camera, shDegree: model.shDegree, isp: isp)
+                    do {
+                        guard let frame = try renderer.render(model: model, camera: camera,
+                                                              shDegree: model.shDegree, isp: isp) else {
+                            return (nil, ViewerError.renderFailed("渲染器没有产生图像").localizedDescription)
+                        }
+                        return (frame, nil)
+                    } catch {
+                        return (nil, ViewerError.renderFailed(error.localizedDescription).localizedDescription)
+                    }
                 }
-                DispatchQueue.main.async { completion(frame, next) }
+                DispatchQueue.main.async { completion(outcome.0, next, outcome.1) }
             }
         }
     }
