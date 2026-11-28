@@ -195,7 +195,13 @@ nonisolated struct PPISPModel: Codable, Equatable {
             for k in 0..<4 {
                 var u = SIMD2<Double>.zero
                 for f in 0..<frames {
-                    u += Self.zca[k] * SIMD2(parameters[colorOffset + f * 8 + 2 * k], parameters[colorOffset + f * 8 + 2 * k + 1])
+                    let latentIndex = colorOffset + f * 8 + 2 * k
+                    let latent = SIMD2<Double>(
+                        parameters[latentIndex],
+                        parameters[latentIndex + 1]
+                    )
+                    let transformed: SIMD2<Double> = Self.zca[k] * latent
+                    u = u + transformed
                 }
                 u /= F
                 loss += w / 8 * (Self.smoothL1(u.x, beta: 0.005) + Self.smoothL1(u.y, beta: 0.005))
