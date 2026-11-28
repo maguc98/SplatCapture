@@ -122,7 +122,16 @@ nonisolated final class GaussianRenderTarget: @unchecked Sendable {
 /// Buffers are sized once for a Gaussian capacity and an intersection capacity; nothing grows
 /// implicitly, so the memory plan stays an upper bound.
 nonisolated final class GaussianRasterizer: @unchecked Sendable {
-    enum RenderError: Error { case intersectionOverflow(needed: Int, capacity: Int) }
+    enum RenderError: LocalizedError {
+        case intersectionOverflow(needed: Int, capacity: Int)
+
+        var errorDescription: String? {
+            switch self {
+            case .intersectionOverflow(let needed, let capacity):
+                return L10n.text("预览光栅化交点超出缓冲区：需要 \\(needed.formatted())，当前容量 \\(capacity.formatted())。")
+            }
+        }
+    }
 
     let metal: GaussianMetal
     let sorter: GaussianSorter
