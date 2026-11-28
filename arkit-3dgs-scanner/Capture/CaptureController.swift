@@ -73,10 +73,9 @@ final class CaptureController: NSObject, ObservableObject {
     /// 預覽點雲上色模式。掃描當下使用者最需要知道的不是顏色對不對，
     /// 而是「這塊融合夠了沒、要不要再繞一次」——熱圖直接把觀測不足的表面標紅。
     @Published var colorMode: PointColorMode = .rgb
-    /// 掃描期間鎖定曝光 / 白平衡（預設開啟）：光度一致，3DGS 的光度損失才對齊得起來。
-    /// **對焦不鎖**（見 CameraControls.lockForScan：鎖了會把整段掃描凍在起始那一刻的景深，
-    /// 鏡頭一離開就糊）。代價是連續對焦會拉焦，拉焦當下那幾幀確實不清晰 ——
-    /// 由 QualityMonitor 的清晰度閘門（直接量影像，不是推估）擋掉，不讓它們變成關鍵幀。
+    /// 掃描期間可選擇鎖定曝光 / 白平衡。預設關閉，避免開始錄製時重配 ARKit 正在使用的相機。
+    /// 使用者仍可在掃描設定中明確開啟；實際曝光與 ISO 會逐幀記錄，供後續光度校正使用。
+    /// 對焦維持連續自動，避免把鏡頭固定在起始距離。
     @Published var lockCameraParams = false
     @Published var exportProgress: Double = 0
     @Published var processingStage: ScanProcessingStage = .preparing
@@ -1831,7 +1830,7 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
                 return
             }
             self.trackingRecoveryAttempts += 1
-            print("[ARSession] interruption callback timeout; restart attempt=\\(self.trackingRecoveryAttempts)")
+            print("[ARSession] interruption callback timeout; restart attempt=\(self.trackingRecoveryAttempts)")
             self.resumeTracking()
         }
     }
@@ -1861,13 +1860,13 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
 
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         trackingDiagnostic = Self.trackingDiagnosticText(for: camera.trackingState)
-        print("[ARSession] trackingState=\\(trackingDiagnostic)")
+        print("[ARSession] trackingState=\(trackingDiagnostic)")
     }
 
     func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
-        trackingDiagnostic = L10n.text("ARKit 啟動失敗：\\(error.localizedDescription)")
+        trackingDiagnostic = L10n.text("ARKit 啟動失敗：\(error.localizedDescription)")
         sessionState = .failed(error.localizedDescription)
         if phase == .scanning {
             scanNotice = L10n.text("相機追蹤中斷，已停止掃描並保留資料。匯出後請開始新掃描。")
