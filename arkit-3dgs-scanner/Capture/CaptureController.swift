@@ -176,7 +176,8 @@ final class CaptureController: NSObject, ObservableObject {
     private var interruptionRecoveryTask: Task<Void, Never>?
     private var scanStartWatchdogTask: Task<Void, Never>?
     private var hasPendingSessionInterruption = false
-    private var scanStartFrameCounter = 0
+    /// Monotonic arrival time of the most recent ARFrame delivered to the main-thread delegate.
+    private var lastARFrameArrivalUptime = ProcessInfo.processInfo.systemUptime
     private var sessionDir: URL?
     private var frameIndex = 0
     /// 迴環閉合追蹤：起點、累積行走距離、是否已閉合過
@@ -325,26 +326,26 @@ final class CaptureController: NSObject, ObservableObject {
         }
     }
 
-    /// Catch a camera session that silently stops delivering ARFrames after the shutter starts.
-    /// Only recover a true frame stall; never reset a live map while new frames are arriving.
+    /// Catch a camera session that stops delivering ARFrames after the shutter starts
+    /// or after an interruption. This measures the age of the last frame, not the total
+    /// frame count, so "one frame then a permanent stall" is detected as well.
     private func startScanTrackingWatchdog() {
         scanStartWatchdogTask?.cancel()
-        scanStartFrameCounter = frameCounter
         let generation = scanGeneration
         scanStartWatchdogTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 4_500_000_000)
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
             guard let self, self.phase == .scanning, self.isAttached, !self.isInBackground,
                   self.scanGeneration == generation else { return }
-            let noNewFrames = self.frameCounter <= self.scanStartFrameCounter
-            if noNewFrames || self.hasPendingSessionInterruption {
-                guard self.trackingRecoveryAttempts < 2 else {
-                    self.trackingDiagnostic = L10n.text("開始掃描後仍未收到 ARKit 影格，請檢查相機權限或重新開啟掃描頁")
-                    return
-                }
-                self.trackingRecoveryAttempts += 1
-                self.trackingDiagnostic = L10n.text("開始掃描後未收到新的 ARKit 影格，正在自動恢復")
-                self.resumeTracking()
+            let silence = ProcessInfo.processInfo.systemUptime - self.lastARFrameArrivalUptime
+            let frameStreamStalled = silence > 1.5
+            guard frameStreamStalled || self.hasPendingSessionInterruption else { return }
+            guard self.trackingRecoveryAttempts < 2 else {
+                self.trackingDiagnostic = L10n.text("開始掃描後仍未收到 ARKit 影格，請檢查相機權限或重新開啟掃描頁")
+                return
             }
+            self.trackingRecoveryAttempts += 1
+            self.trackingDiagnostic = L10n.text("開始掃描後未收到新的 ARKit 影格，正在自動恢復")
+            self.resumeTracking()
         }
     }
 
@@ -371,8 +372,13 @@ final class CaptureController: NSObject, ObservableObject {
         session.run(CaptureSessionConfiguration.make(config: config, useLiDAR: hasLiDAR,
                                                        initialWorldMap: worldMap), options: options)
         hasPendingSessionInterruption = false
+        lastARFrameArrivalUptime = ProcessInfo.processInfo.systemUptime
         monitor.start()
-        if phase == .scanning { startPreviewRendering(); startPacing() }
+        if phase == .scanning {
+            startPreviewRendering()
+            startPacing()
+            startScanTrackingWatchdog()
+        }
         shutter.reset()
         UIApplication.shared.isIdleTimerDisabled = phase == .scanning
     }
@@ -1517,6 +1523,7 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard isAttached, !isInBackground, phase == .idle || phase == .scanning else { return }
         if case .failed = sessionState { return }
+        lastARFrameArrivalUptime = ProcessInfo.processInfo.systemUptime
         frameCounter += 1
         if phase == .scanning {
             let started = CACurrentMediaTime()
