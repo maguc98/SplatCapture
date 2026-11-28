@@ -77,7 +77,7 @@ final class CaptureController: NSObject, ObservableObject {
     /// **對焦不鎖**（見 CameraControls.lockForScan：鎖了會把整段掃描凍在起始那一刻的景深，
     /// 鏡頭一離開就糊）。代價是連續對焦會拉焦，拉焦當下那幾幀確實不清晰 ——
     /// 由 QualityMonitor 的清晰度閘門（直接量影像，不是推估）擋掉，不讓它們變成關鍵幀。
-    @Published var lockCameraParams = true
+    @Published var lockCameraParams = false
     @Published var exportProgress: Double = 0
     @Published var processingStage: ScanProcessingStage = .preparing
     @Published var processingStartedAt = Date()
@@ -140,6 +140,8 @@ final class CaptureController: NSObject, ObservableObject {
     private var trackingStability = TrackingStabilityGate()
     private var poseContinuity = PoseContinuityGate()
     private var sparseTrackingEpoch = 0
+    @Published private(set) var trackingDiagnostic = L10n.text("等待 ARKit 相機影格")
+    private var trackingRecoveryAttempts = 0
     let supportsLiDAR = ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth)
     @Published private(set) var useLiDAR = true
     #if DEBUG
@@ -301,16 +303,28 @@ final class CaptureController: NSObject, ObservableObject {
     }
 
     private func resumeTracking() {
+        guard isAttached, !isInBackground, let session = arView?.session else { return }
         trackingStability.reset()
         poseContinuity.reset()
         sparseTrackingEpoch += 1
-        sessionState = .relocalizing
-        arView?.session.run(CaptureSessionConfiguration.make(config: config, useLiDAR: hasLiDAR), options: [])
+
+        // With no stored keyframe, restart the empty attempt from a clean AR world.
+        // Once any image is committed, preserve the current world and all existing anchors.
+        let restartEmptyScan = phase == .scanning && frameIndex == 0 && !continueFromLastMap
+        let options: ARSession.RunOptions = restartEmptyScan
+            ? [.resetTracking, .removeExistingAnchors] : []
+        sessionState = (phase == .scanning && frameIndex > 0) || continueFromLastMap
+            ? .relocalizing : .initializing
+        trackingDiagnostic = restartEmptyScan
+            ? L10n.text("首次掃描尚未保存影像，正在重新初始化 ARKit 追蹤")
+            : L10n.text("正在恢復 ARKit 追蹤，保留已有掃描座標")
+
+        session.pause()
+        session.run(CaptureSessionConfiguration.make(config: config, useLiDAR: hasLiDAR), options: options)
         monitor.start()
         if phase == .scanning { startPreviewRendering(); startPacing() }
         shutter.reset()
-        if lockCameraParams { applyCameraLocks() }
-        UIApplication.shared.isIdleTimerDisabled = true
+        UIApplication.shared.isIdleTimerDisabled = phase == .scanning
     }
 
     func teardown() {
@@ -443,6 +457,12 @@ final class CaptureController: NSObject, ObservableObject {
         }
         scanGeneration = UUID()
         scanNotice = nil
+        trackingRecoveryAttempts = 0
+        trackingStability.reset()
+        poseContinuity.reset()
+        trackingDiagnostic = L10n.text("掃描已啟動，等待 ARKit 首幀")
+        // Avoid changing camera-device modes in the same turn that ARKit starts recording.
+        // Automatic exposure and white balance are the safe default; locking is opt-in.
         if lockCameraParams { applyCameraLocks() }
         startFloorPlan(fresh: true)
         // 掃描中收合：中途改曝光會讓前後幀成像不一致（外觀校正要修的正是這個）
