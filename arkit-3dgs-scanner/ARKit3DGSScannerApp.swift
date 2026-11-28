@@ -11,7 +11,7 @@ import SwiftUI
 
 @main
 struct ARKit3DGSScannerApp: App {
-    @AppStorage(AppLanguage.preferenceKey) private var language = AppLanguage.traditionalChinese.rawValue
+    @AppStorage(AppLanguage.preferenceKey) private var language = AppLanguage.simplifiedChinese.rawValue
 
     @ViewBuilder private var rootView: some View {
         #if DEBUG
