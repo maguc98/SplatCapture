@@ -1,3 +1,9 @@
+enum CapturePreviewRatio: String, CaseIterable {
+    case portrait34 = "3:4"
+    case landscape43 = "4:3"
+    var value: CGFloat { self == .portrait34 ? 3.0 / 4.0 : 4.0 / 3.0 }
+}
+
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright 2026 Kuo Feng-Yuan (KuoFengYuan). See LICENSE and NOTICE.
 //
@@ -14,14 +20,11 @@ struct CaptureView: View {
     @StateObject private var controller = CaptureController()
     @Environment(\.scenePhase) private var scenePhase
     @State private var reviewCameraReset = 0
+    @State private var previewRatio: CapturePreviewRatio = .portrait34
 
     var body: some View {
         GeometryReader { geometry in
-            let portrait = geometry.size.height >= geometry.size.width
-            // Portrait: 3:4 viewfinder. Landscape: 4:3. Keep the live camera preview
-            // deliberately framed instead of filling the entire screen.
-            let previewRatio: CGFloat = portrait ? 3.0 / 4.0 : 4.0 / 3.0
-            let previewSize = framedSize(in: geometry.size, aspectRatio: previewRatio)
+            let previewSize = framedSize(in: geometry.size, aspectRatio: previewRatio.value)
 
             ZStack {
                 Color.black.ignoresSafeArea()
@@ -43,7 +46,7 @@ struct CaptureView: View {
                                 .allowsHitTesting(false)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: portrait)
+                        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: previewRatio)
                 }
 
                 if controller.phase == .processing {
@@ -54,6 +57,7 @@ struct CaptureView: View {
                                          startedAt: controller.processingStartedAt)
                 } else {
                     HUDOverlay(controller: controller,
+                               selectedPreviewRatio: $previewRatio,
                                onResetView: showReview ? { reviewCameraReset += 1 } : nil,
                                onTrain: onTrain)
                 }
