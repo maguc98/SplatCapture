@@ -175,6 +175,9 @@ final class CaptureController: NSObject, ObservableObject {
     private var stereoStartTask: Task<Void, Never>?
     private var stereoStopTask: Task<Void, Never>?
     private var interruptionRecoveryTask: Task<Void, Never>?
+    private var scanStartWatchdogTask: Task<Void, Never>?
+    private var hasPendingSessionInterruption = false
+    private var scanStartFrameCounter = 0
     private var sessionDir: URL?
     private var frameIndex = 0
     /// 迴環閉合追蹤：起點、累積行走距離、是否已閉合過
@@ -285,7 +288,9 @@ final class CaptureController: NSObject, ObservableObject {
             pausePacing()
             stopStereoCapture()
             needsSessionResume = true
+            hasPendingSessionInterruption = true
             sessionState = .interrupted
+            trackingDiagnostic = L10n.text("App 進入背景，ARKit 相機已暫停")
             arView?.session.pause()
             monitor.stop()
             UIApplication.shared.isIdleTimerDisabled = false
@@ -322,6 +327,29 @@ final class CaptureController: NSObject, ObservableObject {
         }
     }
 
+    /// Catch a camera session that silently stops delivering ARFrames after the shutter starts.
+    /// Only recover a true frame stall; never reset a live map while new frames are arriving.
+    private func startScanTrackingWatchdog() {
+        scanStartWatchdogTask?.cancel()
+        scanStartFrameCounter = frameCounter
+        let generation = scanGeneration
+        scanStartWatchdogTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard let self, self.phase == .scanning, self.isAttached, !self.isInBackground,
+                  self.scanGeneration == generation else { return }
+            let noNewFrames = self.frameCounter <= self.scanStartFrameCounter
+            if noNewFrames || self.hasPendingSessionInterruption {
+                guard self.trackingRecoveryAttempts < 2 else {
+                    self.trackingDiagnostic = L10n.text("開始掃描後仍未收到 ARKit 影格，請檢查相機權限或重新開啟掃描頁")
+                    return
+                }
+                self.trackingRecoveryAttempts += 1
+                self.trackingDiagnostic = L10n.text("開始掃描後未收到新的 ARKit 影格，正在自動恢復")
+                self.resumeTracking()
+            }
+        }
+    }
+
     private func resumeTracking() {
         guard isAttached, !isInBackground, let session = arView?.session else { return }
         trackingStability.reset()
@@ -341,6 +369,7 @@ final class CaptureController: NSObject, ObservableObject {
 
         session.pause()
         session.run(CaptureSessionConfiguration.make(config: config, useLiDAR: hasLiDAR), options: options)
+        hasPendingSessionInterruption = false
         monitor.start()
         if phase == .scanning { startPreviewRendering(); startPacing() }
         shutter.reset()
@@ -354,6 +383,9 @@ final class CaptureController: NSObject, ObservableObject {
         isAttached = false
         interruptionRecoveryTask?.cancel()
         interruptionRecoveryTask = nil
+        scanStartWatchdogTask?.cancel()
+        scanStartWatchdogTask = nil
+        hasPendingSessionInterruption = false
         stopStereoCapture()
         previewRenderTask?.cancel()
         authorizationTask?.cancel()
@@ -537,6 +569,7 @@ final class CaptureController: NSObject, ObservableObject {
         startPreviewRendering()
         startPacing()
         statusText = nil
+        startScanTrackingWatchdog()
         UIApplication.shared.isIdleTimerDisabled = true   // 掃描中不鎖屏
         captureHaptic.prepare()
     }
@@ -544,6 +577,8 @@ final class CaptureController: NSObject, ObservableObject {
     /// 停止掃描 → 取回錨點修正後姿態 → 暫停 AR → 背景重融合 → review
     func stopScan() {
         guard phase == .scanning else { return }
+        scanStartWatchdogTask?.cancel()
+        scanStartWatchdogTask = nil
         // Never present an empty capture as a completed scan. ARKit can fail immediately
         // after the shutter starts; preserve the diagnostic and return to the idle state.
         guard frameIndex > 0 else {
@@ -1502,6 +1537,12 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
     }
 
     private func handleScanFrame(_ frame: ARFrame) {
+        // Ignore trailing frames delivered while iOS still considers ARSession interrupted.
+        // They must not overwrite .interrupted and cancel the recovery task prematurely.
+        guard !hasPendingSessionInterruption else {
+            trackingDiagnostic = L10n.text("ARKit 相機工作階段仍處於系統中斷狀態")
+            return
+        }
 
         let normalTracking: Bool
         if case .normal = frame.camera.trackingState { normalTracking = true } else { normalTracking = false }
@@ -1763,6 +1804,7 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
         // Release any optional AVFoundation capture session immediately. ARKit owns the
         // rear camera for the production scan; a second MultiCam session must never keep it.
         stopStereoCapture()
+        hasPendingSessionInterruption = true
         sessionState = .interrupted
         trackingDiagnostic = L10n.text("ARSession 已收到系統中斷事件，正在釋放相機並恢復")
         scanNotice = L10n.text("ARKit 相機工作階段遭到系統中斷，已釋放雙攝輔助相機並準備重新啟動追蹤。")
@@ -1798,6 +1840,7 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
         guard isAttached, !isInBackground, phase == .idle || phase == .scanning else { return }
         interruptionRecoveryTask?.cancel()
         interruptionRecoveryTask = nil
+        hasPendingSessionInterruption = false
         trackingStability.reset()
         poseContinuity.reset()
         sparseTrackingEpoch += 1
