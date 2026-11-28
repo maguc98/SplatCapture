@@ -351,7 +351,7 @@ nonisolated final class StereoCaptureService: NSObject, @unchecked Sendable {
     }
 }
 
-extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
+nonisolated extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
     nonisolated func captureOutput(_ output: AVCaptureOutput,
                                    didOutput sampleBuffer: CMSampleBuffer,
                                    from connection: AVCaptureConnection) {
