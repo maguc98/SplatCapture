@@ -174,10 +174,6 @@ final class MultiCamStereoProbe: NSObject, ObservableObject {
         return duration > 0 ? Double(times.count - 1) / duration : 0
     }
 
-    deinit {
-        session.stopRunning()
-        arSession?.pause()
-    }
 }
 
 extension MultiCamStereoProbe: AVCaptureVideoDataOutputSampleBufferDelegate {
