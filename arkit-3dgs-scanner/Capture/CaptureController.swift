@@ -392,8 +392,8 @@ final class CaptureController: NSObject, ObservableObject {
         frameIndex = 0
         keyframeCount = 0
         pointCount = 0
+        livePreviewTileNodes.values.forEach { $0.removeFromParentNode() }
         livePreviewTileNodes.removeAll()
-        livePreviewScene.rootNode.childNodes.forEach { $0.removeFromParentNode() }
         livePreviewPointCount = 0
         sharpnessRejects = 0
         recentRejects = []
