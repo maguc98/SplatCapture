@@ -709,3 +709,25 @@
 "共 1 筆" = "1 scan";
 "刪除 1 筆掃描？" = "Delete 1 scan?";
 "永久刪除 1 筆掃描" = "Permanently delete 1 scan";
+
+"等待 ARKit 相機影格" = "Waiting for ARKit camera frames";
+"首次掃描尚未保存影像，正在重新初始化 ARKit 追蹤" = "No image has been saved yet; reinitializing ARKit tracking";
+"正在恢復 ARKit 追蹤，保留已有掃描座標" = "Restoring ARKit tracking while preserving existing scan coordinates";
+"掃描已啟動，等待 ARKit 首幀" = "Scan started; waiting for the first ARKit frame";
+"ARKit 原始追蹤狀態：正常" = "ARKit raw tracking state: Normal";
+"ARKit 原始追蹤狀態：不可用" = "ARKit raw tracking state: Unavailable";
+"ARKit 正在初始化環境追蹤" = "ARKit is initializing world tracking";
+"ARKit 正在重新定位" = "ARKit is relocalizing";
+"ARKit 偵測到移動過快" = "ARKit detected excessive motion";
+"ARKit 偵測到可追蹤紋理不足" = "ARKit detected insufficient visual features";
+"ARKit 偵測到光線不足" = "ARKit detected insufficient light";
+"ARKit 追蹤受限，原因未知" = "ARKit tracking is limited for an unknown reason";
+"ARKit 追蹤狀態未知" = "ARKit tracking state is unknown";
+"ARKit 原始狀態正常，但姿態連續性檢查未通過" = "ARKit reports normal tracking, but pose continuity validation failed";
+"ARKit 原始狀態正常，正在累積 0.6 秒穩定追蹤" = "ARKit reports normal tracking; waiting for 0.6 seconds of stability";
+"ARKit 追蹤正常，已允許採集" = "ARKit tracking is stable; capture is enabled";
+"ARSession 已收到系統中斷事件，正在釋放相機並恢復" = "ARSession was interrupted; releasing the camera and recovering";
+"系統中斷已結束，正在恢復 ARKit 影格" = "System interruption ended; restoring ARKit frames";
+"ARKit 自動恢復已重試兩次仍未成功，請退出掃描頁後重新開啟相機" = "ARKit recovery failed after two attempts. Exit the scan screen and reopen the camera.";
+"ARKit 啟動失敗：%@" = "ARKit startup failed: %@";
+"ARKit 相機工作階段被系統中斷，已釋放雙攝輔助相機並準備重新啟動追蹤" = "The ARKit camera session was interrupted. The auxiliary stereo session was stopped and tracking is restarting.";
