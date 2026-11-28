@@ -160,7 +160,7 @@ final class MultiCamStereoProbe: NSObject, ObservableObject {
     }
 
     func stop() {
-        if isRunning { session.stopRunning() }
+        if isRunning { sessionQueue.async { self.session.stopRunning() } }
         isRunning = false
         if isTestingAR { arSession?.pause() }
         arSession = nil
