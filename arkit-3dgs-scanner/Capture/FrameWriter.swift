@@ -194,10 +194,38 @@ actor FrameWriter {
         let stereoDir = sessionDir.appendingPathComponent("stereo", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: stereoDir, withIntermediateDirectories: true)
+            let reportURL = stereoDir.appendingPathComponent("report.json")
+            var combined = report
+            // A scan can be paused in the background and resumed. Keep one cumulative report
+            // that describes every stereo segment appended to this scan's sidecar.
+            if let previousData = try? Data(contentsOf: reportURL),
+               let previous = try? JSONDecoder().decode(StereoCaptureReport.self, from: previousData) {
+                let previousMatched = previous.poseMatchedFrames
+                let currentMatched = report.poseMatchedFrames
+                let totalMatched = previousMatched + currentMatched
+                combined.sourceFrames += previous.sourceFrames
+                combined.sampleRateDroppedFrames += previous.sampleRateDroppedFrames
+                combined.backpressureDroppedFrames += previous.backpressureDroppedFrames
+                combined.pixelBufferCopyFailures += previous.pixelBufferCopyFailures
+                combined.poseMatchedFrames = totalMatched
+                combined.poseUnmatchedFrames += previous.poseUnmatchedFrames
+                combined.intrinsicsAvailableFrames += previous.intrinsicsAvailableFrames
+                combined.intrinsicsMissingFrames += previous.intrinsicsMissingFrames
+                combined.savedFrames += previous.savedFrames
+                combined.writeFailures += previous.writeFailures
+                if totalMatched > 0 {
+                    let weightedDelta =
+                        (previous.meanPoseDeltaMS ?? 0) * Double(previousMatched)
+                        + (report.meanPoseDeltaMS ?? 0) * Double(currentMatched)
+                    combined.meanPoseDeltaMS = weightedDelta / Double(totalMatched)
+                    combined.maxPoseDeltaMS = max(previous.maxPoseDeltaMS ?? 0,
+                                                   report.maxPoseDeltaMS ?? 0)
+                }
+            }
             let reportEncoder = JSONEncoder()
             reportEncoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try reportEncoder.encode(report)
-            try data.write(to: stereoDir.appendingPathComponent("report.json"), options: [.atomic])
+            let data = try reportEncoder.encode(combined)
+            try data.write(to: reportURL, options: [.atomic])
         } catch {
             print("[StereoCapture] 無法儲存同步驗收報告：\(error.localizedDescription)")
         }
