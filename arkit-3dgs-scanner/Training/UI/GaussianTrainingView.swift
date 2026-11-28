@@ -392,7 +392,9 @@ struct GaussianTrainingView: View {
             HStack(spacing: DS.Space.s) {
                 Button { setPanelCollapsed(false) } label: {
                     HStack(spacing: DS.Space.s) {
-                        activeRing(size: 42)
+                        activeRing(size: 36)
+                            .frame(width: 36, height: 36)
+                            .fixedSize()
                         VStack(alignment: .leading, spacing: 1) {
                             Text(TrainingPresentation.stage(snapshot)).font(.subheadline.weight(.semibold))
                                 .foregroundStyle(DS.Palette.textPrimary)
@@ -400,7 +402,10 @@ struct GaussianTrainingView: View {
                                 Text(line).font(.caption.monospacedDigit()).foregroundStyle(DS.Palette.textSecondary)
                             }
                         }
-                        .lineLimit(3)
+                        .lineLimit(2)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(1)
                         .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
@@ -459,15 +464,20 @@ struct GaussianTrainingView: View {
     private var activeControls: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             HStack(spacing: DS.Space.s) {
-                activeRing(size: 54)
+                activeRing(size: 44)
+                    .frame(width: 44, height: 44)
+                    .fixedSize()
                 VStack(alignment: .leading, spacing: 2) {
                     Text(TrainingPresentation.stage(snapshot)).font(.headline).foregroundStyle(DS.Palette.textPrimary)
                     if let line = activeSubtitle {
                         Text(line).font(.subheadline).foregroundStyle(DS.Palette.textSecondary)
                     }
                 }
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
                 .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
                 panelToggle
             }
             if snapshot.phase == .finishing { savingProgress }
@@ -570,15 +580,20 @@ struct GaussianTrainingView: View {
     /// shrinks to fit inside ("100%" at any text size).
     private func progressRing<Label: View>(_ progress: Double, tint: Color, size: CGFloat = 54,
                                            @ViewBuilder label: () -> Label) -> some View {
-        let side = (size * min(ringScale, 1.3)).rounded()
-        let line: CGFloat = size < 50 ? 4 : 5
+        // Keep the ring's footprint fixed: scaling it with Dynamic Type made the ring
+        // overflow its row and visually collide with the title on compact iPhones.
+        let side = size.rounded()
+        let line: CGFloat = size < 50 ? 3.5 : 4
         return ZStack {
             DSProgressRing(progress: progress, lineWidth: line, tint: tint)
+                .frame(width: side, height: side)
             label().foregroundStyle(DS.Palette.textPrimary)
-                .lineLimit(1).minimumScaleFactor(0.5)
-                .padding(line + 3)
+                .font(.caption2.weight(.bold).monospacedDigit())
+                .lineLimit(1).minimumScaleFactor(0.55)
+                .padding(line + 2)
         }
         .frame(width: side, height: side)
+        .fixedSize()
     }
 
     /// The saved model: summary, then sharing in the same card layout as the scan's export.
