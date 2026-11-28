@@ -489,6 +489,30 @@ struct HUDOverlay: View {
 
     func updateUIView(_ view: SCNView, context: Context) {
         if view.scene !== controller.livePreviewScene { view.scene = controller.livePreviewScene }
+        // Auto-frame current accumulated geometry as the AR world-space scan grows.
+        var minX = Float.greatestFiniteMagnitude, minY = Float.greatestFiniteMagnitude, minZ = Float.greatestFiniteMagnitude
+        var maxX = -Float.greatestFiniteMagnitude, maxY = -Float.greatestFiniteMagnitude, maxZ = -Float.greatestFiniteMagnitude
+        for node in controller.livePreviewScene.rootNode.childNodes where node.geometry != nil {
+            let box = node.boundingBox
+            let corners = [
+                SCNVector3(box.min.x, box.min.y, box.min.z), SCNVector3(box.min.x, box.min.y, box.max.z),
+                SCNVector3(box.min.x, box.max.y, box.min.z), SCNVector3(box.min.x, box.max.y, box.max.z),
+                SCNVector3(box.max.x, box.min.y, box.min.z), SCNVector3(box.max.x, box.min.y, box.max.z),
+                SCNVector3(box.max.x, box.max.y, box.min.z), SCNVector3(box.max.x, box.max.y, box.max.z)
+            ]
+            for corner in corners {
+                let p = node.convertPosition(corner, to: controller.livePreviewScene.rootNode)
+                minX = min(minX, p.x); minY = min(minY, p.y); minZ = min(minZ, p.z)
+                maxX = max(maxX, p.x); maxY = max(maxY, p.y); maxZ = max(maxZ, p.z)
+            }
+        }
+        guard minX.isFinite else { return }
+        let center = SCNVector3((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2)
+        let extent = max(max(maxX - minX, maxY - minY), maxZ - minZ)
+        let distance = max(0.65, extent * 2.5)
+        view.defaultCameraController.target = center
+        view.pointOfView?.position = SCNVector3(center.x, center.y, center.z + distance)
+        view.pointOfView?.look(at: center)
     }
 }
 
