@@ -25,7 +25,7 @@ nonisolated enum CaptureSessionState: Equatable, Sendable {
         case .ready: return L10n.text("準備完成，按下開始掃描")
         case .limited: return L10n.text("追蹤暫時不穩，請放慢並對準有紋理的表面")
         case .relocalizing: return L10n.text("請回到剛才的位置，對準掃描過的區域")
-        case .interrupted: return L10n.text("掃描已暫停，回到相機後會重新定位")
+        case .interrupted: return L10n.text("ARKit 相機工作階段被系統中斷，已釋放雙攝輔助相機，正在重新啟動追蹤")
         case .failed(let message): return L10n.text("相機發生錯誤：\(message)")
         }
     }
