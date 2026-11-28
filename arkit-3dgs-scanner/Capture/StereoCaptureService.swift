@@ -27,6 +27,7 @@ nonisolated struct StereoCameraMetadata: Codable, Sendable {
     var extrinsicRepresentation: String = "matrix_float4x3 column-major: 3x3 rotation followed by 3x1 translation; translation unit=millimeter."
     var timestampMapping: String = "AVCaptureSession.synchronizationClock -> CMClockGetHostTimeClock; matched against ARFrame.timestamp."
     var poseMatchToleranceMS: Double = 30
+    var maxFramesPerSecond: Double = 5
     var imageOrientation: String = "sensor_native"
 }
 
@@ -97,6 +98,8 @@ nonisolated final class StereoCaptureService: NSObject, @unchecked Sendable {
     private let clockLock = NSLock()
     private var captureClock: CMClock?
     private var pixelBufferPool: CVPixelBufferPool?
+    /// Accessed only by the serial ultra-wide output delegate queue.
+    private var lastAcceptedTimestamp: Double?
     private var isConfigured = false
     private let pendingWrites = DispatchGroup()
     // Keep at most two copied frames waiting for JPEG/disk work; never grow memory without bound.
@@ -300,8 +303,15 @@ extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
             clockDomain = "capture_session_unconverted"
         }
         guard timestamp.isFinite else { return }
+        // Keep the sidecar useful for pose pairing without writing every 30/60 FPS camera frame.
+        // Update the timestamp only after acquiring a bounded write slot, so backpressure does not
+        // accidentally consume a sampling interval and discard the next otherwise-valid frame.
+        let minimumInterval = 1.0 / metadata.maxFramesPerSecond
+        if let last = lastAcceptedTimestamp, timestamp >= last,
+           timestamp - last < minimumInterval { return }
         // Capture callbacks must never enqueue an unbounded number of full-resolution buffers.
         guard writeSlots.wait(timeout: .now()) == .success else { return }
+        lastAcceptedTimestamp = timestamp
         guard let source = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             writeSlots.signal()
             return
