@@ -4,16 +4,16 @@ import Foundation
 
 /// The app language is explicit, persisted, and independent of the device language.
 nonisolated enum AppLanguage: String, CaseIterable, Sendable {
-    case traditionalChinese = "zh-Hant"
+    case simplifiedChinese = "zh-Hans"
     case english = "en"
 
     static let preferenceKey = "app.language"
     static func resolve(_ value: String?) -> Self {
-        value.flatMap(Self.init(rawValue:)) ?? .traditionalChinese
+        value.flatMap(Self.init(rawValue:)) ?? .simplifiedChinese
     }
     static var current: Self { resolve(UserDefaults.standard.string(forKey: preferenceKey)) }
     var locale: Locale { Locale(identifier: rawValue) }
-    var nativeName: String { self == .traditionalChinese ? "繁體中文" : "English" }
+    var nativeName: String { self == .simplifiedChinese ? "简体中文" : "English" }
 }
 
 /// Interpolation is translated as a complete sentence, before substituting values.
@@ -43,7 +43,7 @@ nonisolated struct LocalizedMessage: ExpressibleByStringLiteral, ExpressibleBySt
 }
 
 nonisolated enum L10n {
-    private static let chineseBundle = localizedBundle(.traditionalChinese, in: .main)
+    private static let chineseBundle = localizedBundle(.simplifiedChinese, in: .main)
     private static let englishBundle = localizedBundle(.english, in: .main)
     static var locale: Locale { AppLanguage.current.locale }
 
