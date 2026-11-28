@@ -16,6 +16,7 @@
 import SwiftUI
 
 struct HUDOverlay: View {
+    @Binding var selectedPreviewRatio: CapturePreviewRatio
     @ObservedObject var controller: CaptureController
     /// 檢視階段重設 3D 視角（由承載點雲的 CaptureView 執行）。
     var onResetView: (() -> Void)? = nil
@@ -457,9 +458,39 @@ struct HUDOverlay: View {
 
     // MARK: - 快門列
 
+        private var previewRatioPicker: some View {
+        HStack(spacing: 4) {
+            ForEach(CapturePreviewRatio.allCases, id: \.self) { ratio in
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        selectedPreviewRatio = ratio
+                    }
+                } label: {
+                    Text(ratio.rawValue)
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(selectedPreviewRatio == ratio ? .white : DS.Palette.textSecondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background {
+                            if selectedPreviewRatio == ratio {
+                                Capsule().fill(DS.Palette.accent.opacity(0.8))
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.text("取景比例 \(ratio.rawValue)"))
+                .accessibilityAddTraits(selectedPreviewRatio == ratio ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .hudGlass(Capsule())
+        .accessibilityIdentifier("previewRatioPicker")
+    }
+
     private var captureControls: some View {
         VStack(spacing: DS.Space.s) {
             if controller.phase == .idle { sessionRecoveryControls }
+            previewRatioPicker
             HStack(alignment: .center) {
                 HStack(spacing: 0) { leadingCaptureSlot }.frame(maxWidth: .infinity)
                 shutterButton
@@ -475,6 +506,7 @@ struct HUDOverlay: View {
     private var captureColumn: some View {
         VStack(spacing: DS.Space.m) {
             if controller.phase == .idle { settingsButton }
+            previewRatioPicker
             shutterButton
             Text(controller.phase == .scanning ? L10n.text("結束掃描") : L10n.text("開始掃描"))
                 .font(.caption.weight(.semibold))
