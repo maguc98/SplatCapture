@@ -16,8 +16,8 @@
 import SwiftUI
 
 struct HUDOverlay: View {
-    @Binding var selectedPreviewRatio: CapturePreviewRatio
     @ObservedObject var controller: CaptureController
+    @Binding var selectedPreviewRatio: CapturePreviewRatio
     /// 檢視階段重設 3D 視角（由承載點雲的 CaptureView 執行）。
     var onResetView: (() -> Void)? = nil
     /// Opens on-device 3DGS training of the saved scan (closes the capture first).
@@ -48,6 +48,17 @@ struct HUDOverlay: View {
             .padding(.top, DS.Space.xs)
             if controller.phase == .scanning { toolRail }
             bottomCluster
+            if controller.phase == .scanning {
+                LivePointCloudMiniPreview(controller: controller)
+                    .frame(width: 142, height: 100)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
+                    .padding(.leading, DS.Space.m)
+                    .padding(.bottom, 176)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                    .zIndex(4)
+            }
         }
         .sheet(isPresented: $showAdvanced) { scanSettings }
         .sheet(isPresented: $summaryExpanded) { scanDetails }
@@ -456,7 +467,32 @@ struct HUDOverlay: View {
         }
     }
 
-    // MARK: - 快門列
+    private struct LivePointCloudMiniPreview: UIViewRepresentable {
+    @ObservedObject var controller: CaptureController
+
+    func makeUIView(context: Context) -> SCNView {
+        let view = SCNView(frame: .zero)
+        view.scene = controller.livePreviewScene
+        view.backgroundColor = UIColor.black.withAlphaComponent(0.3)
+        view.autoenablesDefaultLighting = true
+        view.allowsCameraControl = true
+        view.antialiasingMode = .none
+        let camera = SCNNode()
+        camera.camera = SCNCamera()
+        camera.camera?.fieldOfView = 48
+        camera.position = SCNVector3(0, 0, 2.4)
+        view.scene?.rootNode.addChildNode(camera)
+        view.pointOfView = camera
+        view.defaultCameraController.target = SCNVector3Zero
+        return view
+    }
+
+    func updateUIView(_ view: SCNView, context: Context) {
+        if view.scene !== controller.livePreviewScene { view.scene = controller.livePreviewScene }
+    }
+}
+
+// MARK: - 快門列
 
         private var previewRatioPicker: some View {
         HStack(spacing: 4) {
