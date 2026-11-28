@@ -168,6 +168,10 @@ final class CaptureController: NSObject, ObservableObject {
     private var shutter = SmartShutter()
     private var writer: FrameWriter?
     private var accumulator: PointCloudAccumulator?
+    // Auxiliary ultra-wide stream; kept separate from ARKit's primary frame records.
+    private var stereoCapture: StereoCaptureService?
+    private var stereoStartTask: Task<Void, Never>?
+    private var stereoStopTask: Task<Void, Never>?
     private var sessionDir: URL?
     private var frameIndex = 0
     /// 迴環閉合追蹤：起點、累積行走距離、是否已閉合過
@@ -276,6 +280,7 @@ final class CaptureController: NSObject, ObservableObject {
             guard phase == .idle || phase == .scanning else { return }
             previewRenderTask?.cancel()
             pausePacing()
+            stopStereoCapture()
             needsSessionResume = true
             sessionState = .interrupted
             arView?.session.pause()
@@ -287,6 +292,7 @@ final class CaptureController: NSObject, ObservableObject {
                 prepareCamera()
             } else if phase == .scanning {
                 resumeTracking()
+                startStereoCaptureIfAvailable()
             }
         } else if phase == .idle, sessionState == .permissionDenied || sessionState == .requestingPermission {
             prepareCamera()
@@ -311,6 +317,7 @@ final class CaptureController: NSObject, ObservableObject {
         if let processor = featureProcessor { Task { await processor.close() } }
         featureProcessor = nil
         isAttached = false
+        stopStereoCapture()
         previewRenderTask?.cancel()
         authorizationTask?.cancel()
         authorizationTask = nil
@@ -320,6 +327,54 @@ final class CaptureController: NSObject, ObservableObject {
         arView?.session.pause()
         monitor.stop()
         UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    /// Start the physical ultra-wide stream as an auxiliary sidecar. The primary ARKit
+    /// path remains authoritative for tracking, depth, keyframes and 3DGS poses.
+    private func startStereoCaptureIfAvailable() {
+        guard stereoCapture == nil, let writer else { return }
+        let previousStop = stereoStopTask
+        do {
+            let service = try StereoCaptureService(writer: writer)
+            stereoCapture = service
+            stereoStartTask = Task { [weak self, writer] in
+                await previousStop?.value
+                do {
+                    try await writer.prepareStereo(metadata: service.metadata)
+                    try await service.start()
+                    print("[StereoCapture] 超廣角 sidecar 已啟動")
+                } catch {
+                    await service.stop()
+                    await writer.flushStereo()
+                    guard let self, self.stereoCapture === service else { return }
+                    self.stereoCapture = nil
+                    self.stereoStartTask = nil
+                    let message = "雙攝輔助影像未啟用：\(error.localizedDescription)"
+                    self.scanNotice = [self.scanNotice, message].compactMap { $0 }.joined(separator: "\n")
+                    print("[StereoCapture] \(message)")
+                }
+            }
+        } catch {
+            let message = "雙攝輔助影像不可用：\(error.localizedDescription)"
+            scanNotice = [scanNotice, message].compactMap { $0 }.joined(separator: "\n")
+            print("[StereoCapture] \(message)")
+        }
+    }
+
+    /// Stop capture, wait for the startup attempt, drain AVFoundation callbacks and flush
+    /// actor writes. Retain the task so a foreground/resume start cannot race this shutdown.
+    private func stopStereoCapture() {
+        guard stereoCapture != nil || stereoStartTask != nil else { return }
+        let service = stereoCapture
+        let starting = stereoStartTask
+        let writer = self.writer
+        stereoCapture = nil
+        stereoStartTask = nil
+        stereoStopTask = Task {
+            await starting?.value
+            await service?.stop()
+            await writer?.flushStereo()
+        }
     }
 
     /// 印出本機可用的 ARKit 影像格式。
@@ -433,6 +488,7 @@ final class CaptureController: NSObject, ObservableObject {
         blockedScanFrames = 0
         imageReconstructionReport = nil
         phase = .scanning
+        startStereoCaptureIfAvailable()
         startPreviewRendering()
         startPacing()
         statusText = nil
@@ -446,6 +502,7 @@ final class CaptureController: NSObject, ObservableObject {
         // Never present an empty capture as a completed scan. ARKit can fail immediately
         // after the shutter starts; preserve the diagnostic and return to the idle state.
         guard frameIndex > 0 else {
+            stopStereoCapture()
             phase = .idle
             statusText = scanNotice ?? L10n.text("尚未采集到任何影像，扫描未完成。请检查相机追踪状态后重试。")
             UIApplication.shared.isIdleTimerDisabled = false
@@ -454,6 +511,8 @@ final class CaptureController: NSObject, ObservableObject {
         fusionCancel.cancel()
         fusionCancel = CancelFlag()
         phase = .processing
+        stopStereoCapture()
+        let stereoDrainTask = stereoStopTask
         processingStage = .preparing
         processingStartedAt = Date()
         previewRenderTask?.cancel()
@@ -467,8 +526,9 @@ final class CaptureController: NSObject, ObservableObject {
         floorPlan.stopCapture()
         let tStop = Date()
         Task {
-            // Let the processing state render before snapshotting any scene data.
+            // Stop and drain the auxiliary camera before taking the processing snapshot.
             await Task.yield()
+            await stereoDrainTask?.value
             for task in Array(writeTasks.values) { await task.value }
             guard isAttached, generation == scanGeneration else { return }
             statusText = L10n.text("正在完成最後的特徵處理…")
@@ -934,6 +994,7 @@ final class CaptureController: NSObject, ObservableObject {
         // 一間一間掃再合併的精度也優於一鏡到底（一鏡到底會在門口累積漂移）。
         startFloorPlan(fresh: false)
         phase = .scanning
+        startStereoCaptureIfAvailable()
         startPreviewRendering()
         startPacing()
         statusText = nil
@@ -975,6 +1036,7 @@ final class CaptureController: NSObject, ObservableObject {
     }
 
     private func cleanupToIdle() {
+        stopStereoCapture()
         fusionCancel.cancel()
         if let processor = featureProcessor { Task { await processor.close() } }
         featureProcessor = nil
@@ -1384,6 +1446,10 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
                 capturePerformance.seriousThermalS += frame.timestamp - last
             }
             lastThermalTimestamp = frame.timestamp
+            if case .normal = frame.camera.trackingState {
+                stereoCapture?.recordARFrame(timestamp: frame.timestamp,
+                                             cameraToWorld: MatrixUtil.rowMajor16(frame.camera.transform))
+            }
             handleScanFrame(frame)
             return
         }
