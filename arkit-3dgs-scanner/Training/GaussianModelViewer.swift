@@ -42,11 +42,23 @@ nonisolated final class GaussianModelViewer: @unchecked Sendable {
     /// Largest model the viewer opens (a damaged header must not overflow the estimate).
     static let maxGaussians = 16_000_000
 
-    /// Estimated bytes to open a model of `count` Gaussians.
+    /// Small models can safely afford a denser intersection budget. This avoids starving
+    /// the rasterizer on a device when a few large splats cover many tiles.
+    static func intersectionMultiplier(rows: Int) -> Int {
+        switch rows {
+        case ..<8_193: return 32
+        case ..<131_073: return 16
+        default: return TrainingMemoryPlan.intersectionsPerGaussian
+        }
+    }
+
+    /// Estimated bytes to open a model of `count` Gaussians, including its actual intersection
+    /// buffers. Keep this calculation identical to the allocation in init().
     static func bytes(count: Int, shDegree: Int) -> Int {
         let rows = (min(max(0, count), maxGaussians) + 1023) / 1024 * 1024
+        let intersections = intersectionMultiplier(rows: rows)
         return rows * (GaussianModel.viewerBytesPerGaussian(shDegree: shDegree) + GaussianRasterizer.bytesPerGaussian
-                       + TrainingMemoryPlan.intersectionsPerGaussian * GaussianRasterizer.bytesPerIntersection)
+                       + intersections * GaussianRasterizer.bytesPerIntersection)
             + GaussianRenderer.bytes(maxPixels: maxPixels)
     }
 
@@ -66,7 +78,7 @@ nonisolated final class GaussianModelViewer: @unchecked Sendable {
         model = try GaussianModel(metal: metal, capacity: rows, shDegree: header.shDegree, trainable: false)
         try GaussianExport.readModel(workspace.modelURL, into: model)
         let raster = try GaussianRasterizer(metal: metal, capacity: rows,
-                                            intersectionCapacity: rows * TrainingMemoryPlan.intersectionsPerGaussian,
+                                            intersectionCapacity: rows * Self.intersectionMultiplier(rows: rows),
                                             maxTiles: 65_536)
         renderer = try GaussianRenderer(metal: metal, raster: raster, maxPixels: Self.maxPixels)
         if let ppispData = try? Data(contentsOf: workspace.modelDirectory.appendingPathComponent(GaussianExport.ppispName)),
