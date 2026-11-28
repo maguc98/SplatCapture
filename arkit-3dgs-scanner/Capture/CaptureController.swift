@@ -172,6 +172,7 @@ final class CaptureController: NSObject, ObservableObject {
     private var stereoCapture: StereoCaptureService?
     private var stereoStartTask: Task<Void, Never>?
     private var stereoStopTask: Task<Void, Never>?
+    private var interruptionRecoveryTask: Task<Void, Never>?
     private var sessionDir: URL?
     private var frameIndex = 0
     /// 迴環閉合追蹤：起點、累積行走距離、是否已閉合過
@@ -317,6 +318,8 @@ final class CaptureController: NSObject, ObservableObject {
         if let processor = featureProcessor { Task { await processor.close() } }
         featureProcessor = nil
         isAttached = false
+        interruptionRecoveryTask?.cancel()
+        interruptionRecoveryTask = nil
         stopStereoCapture()
         previewRenderTask?.cancel()
         authorizationTask?.cancel()
@@ -332,7 +335,9 @@ final class CaptureController: NSObject, ObservableObject {
     /// Start the physical ultra-wide stream as an auxiliary sidecar. The primary ARKit
     /// path remains authoritative for tracking, depth, keyframes and 3DGS poses.
     private func startStereoCaptureIfAvailable() {
-        guard stereoCapture == nil, let writer else { return }
+        // The production scanner must keep ARKit as the sole camera-session owner by default.
+        // The standalone Stereo Probe remains available for explicit coexistence experiments.
+        guard config.enableStereoSidecarDuringScan, stereoCapture == nil, let writer else { return }
         let previousStop = stereoStopTask
         do {
             let service = try StereoCaptureService(writer: writer)
@@ -1701,14 +1706,54 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
         poseContinuity.reset()
         sparseTrackingEpoch += 1
         guard phase == .idle || phase == .scanning else { return }
+
+        // Release any optional AVFoundation capture session immediately. ARKit owns the
+        // rear camera for the production scan; a second MultiCam session must never keep it.
+        stopStereoCapture()
         sessionState = .interrupted
+        scanNotice = L10n.text("ARKit 相機工作階段遭到系統中斷，已釋放雙攝輔助相機並準備重新啟動追蹤。")
+        print("[ARSession] interrupted phase=\\(phase) stereoRunning=\\(stereoCapture != nil)")
+
+        // ARSession normally emits sessionInterruptionEnded. Some camera handoffs do not
+        // reliably deliver it, so perform one bounded recovery attempt after releasing the
+        // auxiliary session. Never reset tracking or remove anchors during an active scan.
+        interruptionRecoveryTask?.cancel()
+        let generation = scanGeneration
+        let stopTask = stereoStopTask
+        interruptionRecoveryTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard let self, self.isAttached, !self.isInBackground,
+                  self.scanGeneration == generation,
+                  self.phase == .idle || self.phase == .scanning,
+                  self.sessionState == .interrupted else { return }
+            await stopTask?.value
+            guard self.isAttached, !self.isInBackground,
+                  self.scanGeneration == generation,
+                  self.sessionState == .interrupted else { return }
+            print("[ARSession] interruption callback timeout; re-running configuration without reset")
+            self.resumeTracking()
+        }
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {
         guard isAttached, !isInBackground, phase == .idle || phase == .scanning else { return }
+        interruptionRecoveryTask?.cancel()
+        interruptionRecoveryTask = nil
+        trackingStability.reset()
+        poseContinuity.reset()
+        sparseTrackingEpoch += 1
         sessionState = .relocalizing
-        monitor.start()
         shutter.reset()
+
+        let stopTask = stereoStopTask
+        Task { [weak self] in
+            await stopTask?.value
+            guard let self, self.isAttached, !self.isInBackground,
+                  self.phase == .idle || self.phase == .scanning else { return }
+            // Re-run the existing gravity-aligned configuration without resetTracking or
+            // removeExistingAnchors so a scan interruption does not destroy saved poses.
+            self.resumeTracking()
+        }
     }
 
     func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
