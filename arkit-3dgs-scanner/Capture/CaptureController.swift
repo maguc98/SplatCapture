@@ -333,7 +333,7 @@ final class CaptureController: NSObject, ObservableObject {
         scanStartFrameCounter = frameCounter
         let generation = scanGeneration
         scanStartWatchdogTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            try? await Task.sleep(nanoseconds: 4_500_000_000)
             guard let self, self.phase == .scanning, self.isAttached, !self.isInBackground,
                   self.scanGeneration == generation else { return }
             let noNewFrames = self.frameCounter <= self.scanStartFrameCounter
@@ -358,16 +358,19 @@ final class CaptureController: NSObject, ObservableObject {
         // With no stored keyframe, restart the empty attempt from a clean AR world.
         // Once any image is committed, preserve the current world and all existing anchors.
         let restartEmptyScan = phase == .scanning && frameIndex == 0 && !continueFromLastMap
+        let shouldRestoreWorldMap = continueFromLastMap && frameIndex == 0
+        let worldMap = shouldRestoreWorldMap ? WorldMapStore.loadLatest() : nil
         let options: ARSession.RunOptions = restartEmptyScan
             ? [.resetTracking, .removeExistingAnchors] : []
-        sessionState = (phase == .scanning && frameIndex > 0) || continueFromLastMap
+        sessionState = (worldMap != nil) || (phase == .scanning && frameIndex > 0)
             ? .relocalizing : .initializing
         trackingDiagnostic = restartEmptyScan
             ? L10n.text("首次掃描尚未保存影像，正在重新初始化 ARKit 追蹤")
             : L10n.text("正在恢復 ARKit 追蹤，保留已有掃描座標")
 
         session.pause()
-        session.run(CaptureSessionConfiguration.make(config: config, useLiDAR: hasLiDAR), options: options)
+        session.run(CaptureSessionConfiguration.make(config: config, useLiDAR: hasLiDAR,
+                                                       initialWorldMap: worldMap), options: options)
         hasPendingSessionInterruption = false
         monitor.start()
         if phase == .scanning { startPreviewRendering(); startPacing() }
