@@ -93,6 +93,8 @@ final class StereoCaptureService: NSObject, @unchecked Sendable {
     private var captureClock: CMClock?
     private var isConfigured = false
     private let pendingWrites = DispatchGroup()
+    // Keep at most two copied frames waiting for JPEG/disk work; never grow memory without bound.
+    private let writeSlots = DispatchSemaphore(value: 2)
 
     let metadata: StereoCameraMetadata
 
@@ -151,7 +153,10 @@ final class StereoCaptureService: NSObject, @unchecked Sendable {
                 continuation.resume()
             }
         }
-        // Drain callbacks before waiting for their actor writes.
+        // Drain both AVFoundation delegate queues before waiting for actor writes.
+        await withCheckedContinuation { continuation in
+            wideQueue.async { continuation.resume() }
+        }
         await withCheckedContinuation { continuation in
             ultraWideQueue.async { continuation.resume() }
         }
@@ -234,20 +239,7 @@ extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
     nonisolated func captureOutput(_ output: AVCaptureOutput,
                                    didOutput sampleBuffer: CMSampleBuffer,
                                    from connection: AVCaptureConnection) {
-        guard output === ultraWideOutput,
-              let source = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-
-        let width = CVPixelBufferGetWidth(source)
-        let height = CVPixelBufferGetHeight(source)
-        if pixelBufferPool == nil {
-            pixelBufferPool = PixelBufferUtil.makePool(
-                width: width,
-                height: height,
-                pixelFormat: CVPixelBufferGetPixelFormatType(source)
-            )
-        }
-        guard let pool = pixelBufferPool,
-              let copy = PixelBufferUtil.clone(source, pool: pool) else { return }
+        guard output === ultraWideOutput else { return }
 
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         let timestamp: Double
@@ -261,6 +253,26 @@ extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
             clockDomain = "capture_session_unconverted"
         }
         guard timestamp.isFinite else { return }
+        // Capture callbacks must never enqueue an unbounded number of full-resolution buffers.
+        guard writeSlots.wait(timeout: .now()) == .success else { return }
+        guard let source = CMSampleBufferGetImageBuffer(sampleBuffer) else {
+            writeSlots.signal()
+            return
+        }
+        let width = CVPixelBufferGetWidth(source)
+        let height = CVPixelBufferGetHeight(source)
+        if pixelBufferPool == nil {
+            pixelBufferPool = PixelBufferUtil.makePool(
+                width: width,
+                height: height,
+                pixelFormat: CVPixelBufferGetPixelFormatType(source)
+            )
+        }
+        guard let pool = pixelBufferPool,
+              let copy = PixelBufferUtil.clone(source, pool: pool) else {
+            writeSlots.signal()
+            return
+        }
 
         let match = clockDomain == "host_monotonic" ? nearestPose(to: timestamp) : nil
         let deltaMS = match.map { $0.1 * 1000 }
@@ -280,7 +292,10 @@ extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         pendingWrites.enter()
         Task {
-            defer { pendingWrites.leave() }
+            defer {
+                pendingWrites.leave()
+                writeSlots.signal()
+            }
             do {
                 try await writer.writeStereo(record)
             } catch {
