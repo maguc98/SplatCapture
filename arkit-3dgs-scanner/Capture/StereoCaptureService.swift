@@ -89,8 +89,9 @@ nonisolated final class StereoCaptureService: NSObject, @unchecked Sendable {
     private let ultraWideDevice: AVCaptureDevice
     private let poseLock = NSLock()
     private var poseSamples: [StereoPoseSample] = []
-    private var pixelBufferPool: CVPixelBufferPool?
+    private let clockLock = NSLock()
     private var captureClock: CMClock?
+    private var pixelBufferPool: CVPixelBufferPool?
     private var isConfigured = false
     private let pendingWrites = DispatchGroup()
     // Keep at most two copied frames waiting for JPEG/disk work; never grow memory without bound.
@@ -130,14 +131,26 @@ nonisolated final class StereoCaptureService: NSObject, @unchecked Sendable {
         poseLock.unlock()
     }
 
+    private func setCaptureClock(_ clock: CMClock?) {
+        clockLock.lock()
+        captureClock = clock
+        clockLock.unlock()
+    }
+
+    private func currentCaptureClock() -> CMClock? {
+        clockLock.lock()
+        defer { clockLock.unlock() }
+        return captureClock
+    }
+
     func start() async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             sessionQueue.async {
                 do {
                     if !self.isConfigured { try self.configureSession() }
-                    self.captureClock = self.session.synchronizationClock
                     self.session.startRunning()
                     guard self.session.isRunning else { throw CaptureError.startFailed }
+                    self.setCaptureClock(self.session.synchronizationClock)
                     continuation.resume()
                 } catch {
                     continuation.resume(throwing: error)
@@ -244,7 +257,7 @@ extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         let timestamp: Double
         let clockDomain: String
-        if let captureClock {
+        if let captureClock = currentCaptureClock() {
             let hostTime = CMSyncConvertTime(pts, from: captureClock, to: CMClockGetHostTimeClock())
             timestamp = CMTimeGetSeconds(hostTime)
             clockDomain = "host_monotonic"
