@@ -1712,7 +1712,7 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
         stopStereoCapture()
         sessionState = .interrupted
         scanNotice = L10n.text("ARKit 相機工作階段遭到系統中斷，已釋放雙攝輔助相機並準備重新啟動追蹤。")
-        print("[ARSession] interrupted phase=\\(phase) stereoRunning=\\(stereoCapture != nil)")
+        print("[ARSession] interrupted phase=\(phase) stereoRunning=\(stereoCapture != nil)")
 
         // ARSession normally emits sessionInterruptionEnded. Some camera handoffs do not
         // reliably deliver it, so perform one bounded recovery attempt after releasing the
