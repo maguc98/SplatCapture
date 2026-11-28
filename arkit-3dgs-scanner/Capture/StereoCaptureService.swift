@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Kuo Feng-Yuan (KuoFengYuan). See LICENSE and NOTICE.
+//
+// Experimental auxiliary ultra-wide stream for the ARKit 3DGS capture pipeline.
+// The sidecar remains separate from the primary ARKit poses until real-device
+// clock alignment and the AVFoundation extrinsic convention are validated.
+
+import Foundation
+import AVFoundation
+import ARKit
+import CoreMedia
+import CoreVideo
+
+nonisolated struct StereoCameraMetadata: Codable, Sendable {
+    var schemaVersion: Int = 1
+    var wideCameraName: String
+    var wideCameraDeviceID: String
+    var ultraWideCameraName: String
+    var ultraWideCameraDeviceID: String
+    var wideFromUltraWideExtrinsicBase64: String?
+    var extrinsicDirection: String = "AVCaptureDevice.extrinsicMatrix(from: ultraWide, to: wide)"
+    var extrinsicRepresentation: String = "Raw AVFoundation Data bytes; preserve without reinterpretation until validated."
+    var timestampMapping: String = "AVCaptureSession.synchronizationClock -> CMClockGetHostTimeClock; matched against ARFrame.timestamp."
+    var poseMatchToleranceMS: Double = 30
+    var imageOrientation: String = "sensor_native"
+}
+
+nonisolated struct StereoPoseSample: Sendable {
+    var timestamp: Double
+    var wideCameraToWorld: [Double]
+}
+
+nonisolated struct StereoFrameRecord: Codable, Sendable {
+    var id: Int
+    var imageFile: String
+    var captureTimestamp: Double
+    var timestampClock: String
+    var matchedARFrameTimestamp: Double?
+    var timestampDeltaMS: Double?
+    var wideCameraToWorld: [Double]?
+    var ultraWideIntrinsicsColumnMajor: [Double]?
+    var width: Int
+    var height: Int
+    var poseMatchValid: Bool
+}
+
+nonisolated struct StereoKeyframe: @unchecked Sendable {
+    let pixelBuffer: CVPixelBuffer
+    let captureTimestamp: Double
+    let timestampClock: String
+    let matchedARFrameTimestamp: Double?
+    let timestampDeltaMS: Double?
+    let wideCameraToWorld: [Double]?
+    let ultraWideIntrinsicsColumnMajor: [Double]?
+    let width: Int
+    let height: Int
+    let poseMatchValid: Bool
+}
+
+final class StereoCaptureService: NSObject, @unchecked Sendable {
+    private enum CaptureError: LocalizedError {
+        case unsupported
+        case devicesUnavailable
+        case inputUnavailable
+        case outputUnavailable
+        case connectionUnavailable
+        case startFailed
+
+        var errorDescription: String? {
+            switch self {
+            case .unsupported: "此裝置不支援 MultiCam。"
+            case .devicesUnavailable: "無法取得後置廣角或超廣角相機。"
+            case .inputUnavailable: "無法同時加入廣角與超廣角輸入。"
+            case .outputUnavailable: "無法加入雙路影片輸出。"
+            case .connectionUnavailable: "無法建立雙路相機連線。"
+            case .startFailed: "MultiCam session 未能啟動。"
+            }
+        }
+    }
+
+    private let writer: FrameWriter
+    private let session = AVCaptureMultiCamSession()
+    private let sessionQueue = DispatchQueue(label: "SplatCapture.stereo.session", qos: .userInitiated)
+    private let wideQueue = DispatchQueue(label: "SplatCapture.stereo.wide", qos: .userInitiated)
+    private let ultraWideQueue = DispatchQueue(label: "SplatCapture.stereo.ultra-wide", qos: .userInitiated)
+    private let wideOutput = AVCaptureVideoDataOutput()
+    private let ultraWideOutput = AVCaptureVideoDataOutput()
+    private let wideDevice: AVCaptureDevice
+    private let ultraWideDevice: AVCaptureDevice
+    private let poseLock = NSLock()
+    private var poseSamples: [StereoPoseSample] = []
+    private var pixelBufferPool: CVPixelBufferPool?
+    private var captureClock: CMClock?
+    private var isConfigured = false
+    private let pendingWrites = DispatchGroup()
+
+    let metadata: StereoCameraMetadata
+
+    init(writer: FrameWriter) throws {
+        guard AVCaptureMultiCamSession.isMultiCamSupported else {
+            throw CaptureError.unsupported
+        }
+        guard let wide = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+              let ultra = AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .back) else {
+            throw CaptureError.devicesUnavailable
+        }
+        self.writer = writer
+        wideDevice = wide
+        ultraWideDevice = ultra
+        let extrinsic = AVCaptureDevice.extrinsicMatrix(from: ultra, to: wide)
+        metadata = StereoCameraMetadata(
+            wideCameraName: wide.localizedName,
+            wideCameraDeviceID: wide.uniqueID,
+            ultraWideCameraName: ultra.localizedName,
+            ultraWideCameraDeviceID: ultra.uniqueID,
+            wideFromUltraWideExtrinsicBase64: extrinsic?.base64EncodedString()
+        )
+        super.init()
+    }
+
+    func recordARFrame(timestamp: Double, cameraToWorld: [Double]) {
+        guard timestamp.isFinite, cameraToWorld.count == 16 else { return }
+        poseLock.lock()
+        poseSamples.append(StereoPoseSample(timestamp: timestamp, wideCameraToWorld: cameraToWorld))
+        if poseSamples.count > 240 {
+            poseSamples.removeFirst(poseSamples.count - 240)
+        }
+        poseLock.unlock()
+    }
+
+    func start() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            sessionQueue.async {
+                do {
+                    if !self.isConfigured { try self.configureSession() }
+                    self.captureClock = self.session.synchronizationClock
+                    self.session.startRunning()
+                    guard self.session.isRunning else { throw CaptureError.startFailed }
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    func stop() async {
+        await withCheckedContinuation { continuation in
+            sessionQueue.async {
+                if self.session.isRunning { self.session.stopRunning() }
+                continuation.resume()
+            }
+        }
+        // Drain callbacks before waiting for their actor writes.
+        await withCheckedContinuation { continuation in
+            ultraWideQueue.async { continuation.resume() }
+        }
+        await withCheckedContinuation { continuation in
+            pendingWrites.notify(queue: DispatchQueue.global(qos: .utility)) {
+                continuation.resume()
+            }
+        }
+        await writer.flushStereo()
+    }
+
+    private func configureSession() throws {
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        session.sessionPreset = .inputPriority
+
+        let wideInput = try AVCaptureDeviceInput(device: wideDevice)
+        let ultraInput = try AVCaptureDeviceInput(device: ultraWideDevice)
+        guard session.canAddInput(wideInput), session.canAddInput(ultraInput) else {
+            throw CaptureError.inputUnavailable
+        }
+        session.addInputWithNoConnections(wideInput)
+        session.addInputWithNoConnections(ultraInput)
+
+        wideOutput.alwaysDiscardsLateVideoFrames = true
+        ultraWideOutput.alwaysDiscardsLateVideoFrames = true
+        guard session.canAddOutput(wideOutput), session.canAddOutput(ultraWideOutput) else {
+            throw CaptureError.outputUnavailable
+        }
+        session.addOutputWithNoConnections(wideOutput)
+        session.addOutputWithNoConnections(ultraWideOutput)
+
+        guard let widePort = wideInput.ports.first(where: { $0.mediaType == .video }),
+              let ultraPort = ultraInput.ports.first(where: { $0.mediaType == .video }) else {
+            throw CaptureError.connectionUnavailable
+        }
+        let wideConnection = AVCaptureConnection(inputPorts: [widePort], output: wideOutput)
+        let ultraConnection = AVCaptureConnection(inputPorts: [ultraPort], output: ultraWideOutput)
+        guard session.canAddConnection(wideConnection), session.canAddConnection(ultraConnection) else {
+            throw CaptureError.connectionUnavailable
+        }
+        session.addConnection(wideConnection)
+        session.addConnection(ultraConnection)
+
+        if ultraConnection.isCameraIntrinsicMatrixDeliverySupported {
+            ultraConnection.isCameraIntrinsicMatrixDeliveryEnabled = true
+        }
+        wideOutput.setSampleBufferDelegate(self, queue: wideQueue)
+        ultraWideOutput.setSampleBufferDelegate(self, queue: ultraWideQueue)
+        isConfigured = true
+    }
+
+    private func nearestPose(to timestamp: Double) -> (StereoPoseSample, Double)? {
+        poseLock.lock()
+        defer { poseLock.unlock() }
+        guard let pose = poseSamples.min(by: {
+            abs($0.timestamp - timestamp) < abs($1.timestamp - timestamp)
+        }) else { return nil }
+        return (pose, abs(pose.timestamp - timestamp))
+    }
+
+    private static func intrinsicValues(from sampleBuffer: CMSampleBuffer) -> [Double]? {
+        guard let attachment = CMGetAttachment(
+            sampleBuffer,
+            key: kCMSampleBufferAttachmentKey_CameraIntrinsicMatrix,
+            attachmentModeOut: nil
+        ), let data = attachment as? Data,
+           data.count >= MemoryLayout<Float>.size * 9 else { return nil }
+        return data.withUnsafeBytes { raw in
+            let values = raw.bindMemory(to: Float.self)
+            return (0..<9).map { Double(values[$0]) }
+        }
+    }
+}
+
+extension StereoCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
+    nonisolated func captureOutput(_ output: AVCaptureOutput,
+                                   didOutput sampleBuffer: CMSampleBuffer,
+                                   from connection: AVCaptureConnection) {
+        guard output === ultraWideOutput,
+              let source = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+
+        let width = CVPixelBufferGetWidth(source)
+        let height = CVPixelBufferGetHeight(source)
+        if pixelBufferPool == nil {
+            pixelBufferPool = PixelBufferUtil.makePool(
+                width: width,
+                height: height,
+                pixelFormat: CVPixelBufferGetPixelFormatType(source)
+            )
+        }
+        guard let pool = pixelBufferPool,
+              let copy = PixelBufferUtil.clone(source, pool: pool) else { return }
+
+        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        let timestamp: Double
+        let clockDomain: String
+        if let captureClock {
+            let hostTime = CMClockConvertTime(pts, from: captureClock, to: CMClockGetHostTimeClock())
+            timestamp = CMTimeGetSeconds(hostTime)
+            clockDomain = "host_monotonic"
+        } else {
+            timestamp = CMTimeGetSeconds(pts)
+            clockDomain = "capture_session_unconverted"
+        }
+        guard timestamp.isFinite else { return }
+
+        let match = clockDomain == "host_monotonic" ? nearestPose(to: timestamp) : nil
+        let deltaMS = match.map { $0.1 * 1000 }
+        let poseValid = deltaMS.map { $0 <= metadata.poseMatchToleranceMS } ?? false
+        let record = StereoKeyframe(
+            pixelBuffer: copy,
+            captureTimestamp: timestamp,
+            timestampClock: clockDomain,
+            matchedARFrameTimestamp: poseValid ? match?.0.timestamp : nil,
+            timestampDeltaMS: deltaMS,
+            wideCameraToWorld: poseValid ? match?.0.wideCameraToWorld : nil,
+            ultraWideIntrinsicsColumnMajor: Self.intrinsicValues(from: sampleBuffer),
+            width: width,
+            height: height,
+            poseMatchValid: poseValid
+        )
+
+        pendingWrites.enter()
+        Task {
+            defer { pendingWrites.leave() }
+            do {
+                try await writer.writeStereo(record)
+            } catch {
+                print("[StereoCapture] 超廣角影像寫入失敗：\(error.localizedDescription)")
+            }
+        }
+    }
+}
