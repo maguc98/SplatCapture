@@ -435,6 +435,14 @@ final class CaptureController: NSObject, ObservableObject {
     /// 停止掃描 → 取回錨點修正後姿態 → 暫停 AR → 背景重融合 → review
     func stopScan() {
         guard phase == .scanning else { return }
+        // Never present an empty capture as a completed scan. ARKit can fail immediately
+        // after the shutter starts; preserve the diagnostic and return to the idle state.
+        guard frameIndex > 0 else {
+            phase = .idle
+            statusText = scanNotice ?? L10n.text("尚未采集到任何影像，扫描未完成。请检查相机追踪状态后重试。")
+            UIApplication.shared.isIdleTimerDisabled = false
+            return
+        }
         fusionCancel.cancel()
         fusionCancel = CancelFlag()
         phase = .processing
