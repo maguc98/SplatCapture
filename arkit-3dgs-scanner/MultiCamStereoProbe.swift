@@ -5,6 +5,7 @@
 // measures delivered frame rates/timestamp deltas, and optionally tests ARSession coexistence.
 
 import SwiftUI
+import Combine
 import AVFoundation
 import ARKit
 
