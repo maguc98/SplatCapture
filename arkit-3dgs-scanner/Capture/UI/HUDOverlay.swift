@@ -82,6 +82,12 @@ struct HUDOverlay: View {
                                     .font(.system(size: 9, weight: .medium))
                                     .foregroundStyle(.white.opacity(0.6))
                                     .multilineTextAlignment(.center)
+                                Text(controller.trackingDiagnostic)
+                                    .font(.system(size: 8, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.78))
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                                    .minimumScaleFactor(0.75)
                             }
                             .padding(8)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
