@@ -20,6 +20,7 @@ final class MultiCamStereoProbe: NSObject, ObservableObject {
     @Published var arState = "ARKit 尚未启动"
 
     private let session = AVCaptureMultiCamSession()
+    private let sessionQueue = DispatchQueue(label: "StereoProbe.session", qos: .userInitiated)
     private let wideOutput = AVCaptureVideoDataOutput()
     private let ultraOutput = AVCaptureVideoDataOutput()
     private let wideQueue = DispatchQueue(label: "StereoProbe.wide", qos: .userInitiated)
@@ -48,6 +49,18 @@ final class MultiCamStereoProbe: NSObject, ObservableObject {
     }
 
     func start() {
+        Task { await startAuthorized() }
+    }
+
+    private func startAuthorized() async {
+        var authorization = AVCaptureDevice.authorizationStatus(for: .video)
+        if authorization == .notDetermined {
+            authorization = await AVCaptureDevice.requestAccess(for: .video) ? .authorized : .denied
+        }
+        guard authorization == .authorized else {
+            report += "\\n\\n相機權限未授權；請在系統設定允許相機存取。"
+            return
+        }
         guard AVCaptureMultiCamSession.isMultiCamSupported else {
             report += "\n\n此设备/系统不支持 AVCaptureMultiCamSession。"
             return
@@ -182,7 +195,7 @@ extension MultiCamStereoProbe: AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 }
 
-extension MultiCamStereoProbe: ARSessionDelegate {
+extension MultiCamStereoProbe: @preconcurrency ARSessionDelegate {
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         let state: String
         switch frame.camera.trackingState {
