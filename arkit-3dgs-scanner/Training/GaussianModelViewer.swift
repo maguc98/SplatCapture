@@ -31,7 +31,11 @@ nonisolated final class GaussianModelViewer: @unchecked Sendable {
     private let ppisp: PPISPModel?
     private let queue = DispatchQueue(label: "gaussian-viewer", qos: .userInitiated)
     private let lock = NSLock()
-    private var pending: ViewerRequest?
+    private struct RenderWork {
+        let request: ViewerRequest
+        let completion: @Sendable (RenderedFrame?, ViewerRequest, String?) -> Void
+    }
+    private var pending: RenderWork?
     private var busy = false
     static let maxPixels = 900 * 1_200
 
@@ -104,7 +108,7 @@ nonisolated final class GaussianModelViewer: @unchecked Sendable {
     func render(_ request: ViewerRequest,
                 completion: @escaping @Sendable (RenderedFrame?, ViewerRequest, String?) -> Void) {
         lock.lock()
-        pending = request
+        pending = RenderWork(request: request, completion: completion)
         let start = !busy
         busy = true
         lock.unlock()
@@ -112,16 +116,17 @@ nonisolated final class GaussianModelViewer: @unchecked Sendable {
         queue.async { [self] in
             while true {
                 lock.lock()
-                guard let next = pending else { busy = false; lock.unlock(); return }
+                guard let work = pending else { busy = false; lock.unlock(); return }
                 pending = nil
                 lock.unlock()
+                let request = work.request
                 let outcome = autoreleasepool { () -> (RenderedFrame?, String?) in
-                    guard let orbit = next.orbit else {
+                    guard let orbit = request.orbit else {
                         return (nil, ViewerError.renderFailed("相机视角尚未准备好").localizedDescription)
                     }
-                    let camera = orbit.camera(width: next.width, height: next.height,
+                    let camera = orbit.camera(width: request.width, height: request.height,
                                               mipFilter: metadata.mipFilter2D)
-                    let isp = next.mode == .off ? nil : ppisp?.uniforms(frame: nil)
+                    let isp = request.mode == .off ? nil : ppisp?.uniforms(frame: nil)
                     do {
                         guard let frame = try renderer.render(model: model, camera: camera,
                                                               shDegree: model.shDegree, isp: isp) else {
@@ -132,7 +137,7 @@ nonisolated final class GaussianModelViewer: @unchecked Sendable {
                         return (nil, ViewerError.renderFailed(error.localizedDescription).localizedDescription)
                     }
                 }
-                DispatchQueue.main.async { completion(outcome.0, next, outcome.1) }
+                DispatchQueue.main.async { work.completion(outcome.0, request, outcome.1) }
             }
         }
     }
