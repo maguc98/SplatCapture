@@ -78,8 +78,10 @@ nonisolated final class GaussianRenderer: @unchecked Sendable {
 
         var width = input.width
         var height = input.height
-        let minimumEdge = 256
-        let maxAttempts = 5
+        // Keep trying down to a 32-pixel long edge. The previous 256-pixel floor could
+        // still exceed the tile-intersection budget on close-up views, even for small models.
+        let minimumLongEdge = 32
+        let maxAttempts = 8
         var lastIntersections = 0
 
         for attempt in 0..<maxAttempts {
@@ -126,14 +128,18 @@ nonisolated final class GaussianRenderer: @unchecked Sendable {
 
             // Intersection pressure roughly follows pixel/tile area. Leave 10% spare room so
             // the next pass does not land exactly on the fixed buffer limit.
-            guard attempt + 1 < maxAttempts, width > minimumEdge, height > minimumEdge else {
+            let longestEdge = max(width, height)
+            guard attempt + 1 < maxAttempts, longestEdge > minimumLongEdge else {
                 throw GaussianRasterizer.RenderError.intersectionOverflow(
                     needed: intersections, capacity: raster.intersectionCapacity)
             }
-            let ratio = sqrt(Double(raster.intersectionCapacity) / Double(max(1, intersections))) * 0.9
-            let scale = min(0.8, max(0.4, ratio))
-            let nextWidth = max(minimumEdge, Int(Double(width) * scale))
-            let nextHeight = max(minimumEdge, Int(Double(height) * scale))
+            let ratio = sqrt(Double(raster.intersectionCapacity) / Double(max(1, intersections))) * 0.85
+            // Preserve the original aspect ratio. The 32-pixel floor applies to the long edge,
+            // not independently to width and height.
+            let minimumScale = Double(minimumLongEdge) / Double(longestEdge)
+            let scale = max(minimumScale, min(0.8, max(0.25, ratio)))
+            let nextWidth = max(16, Int(Double(width) * scale))
+            let nextHeight = max(16, Int(Double(height) * scale))
             guard nextWidth < width || nextHeight < height else {
                 throw GaussianRasterizer.RenderError.intersectionOverflow(
                     needed: lastIntersections, capacity: raster.intersectionCapacity)
