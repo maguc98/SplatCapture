@@ -39,6 +39,8 @@ struct GaussianTrainingView: View {
     @State private var estimateError: String?
     @State private var viewer: GaussianModelViewer?
     @State private var loadingViewer = false
+    @State private var viewerRendering = false
+    @State private var viewerRenderGeneration = 0
     @State private var modelFrame: CGImage?
     @State private var orbit: OrbitCamera?
     @State private var ispMode: ISPMode = .camera
@@ -188,12 +190,41 @@ struct GaussianTrainingView: View {
                              onInteraction: { interacting = $0; if $0 { showGestureHint = false }; requestFrame() },
                              onSize: { viewPixels = $0; requestFrame() })
                 .overlay {
-                    if (isActive ? center.frame : modelFrame) == nil {
+                    if isActive, center.frame == nil {
                         VStack(spacing: DS.Space.s) {
                             ProgressView().tint(.white)
-                            Text(isActive ? L10n.text("準備預覽…") : L10n.text("載入 3DGS 模型…"))
+                            Text(L10n.text("準備預覽…"))
                                 .font(.subheadline).foregroundStyle(DS.Palette.textSecondary)
                         }
+                    } else if !isActive, modelFrame == nil {
+                        VStack(spacing: DS.Space.s) {
+                            if loadingViewer || viewerRendering {
+                                ProgressView().tint(.white)
+                                Text(loadingViewer ? L10n.text("載入 3DGS 模型…") : L10n.text("正在渲染模型…"))
+                                    .font(.subheadline).foregroundStyle(DS.Palette.textSecondary)
+                            } else if let viewerError = errorTextForViewer {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.title2).foregroundStyle(DS.Palette.warning)
+                                Text(L10n.text("模型已載入，但預覽沒有生成"))
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                Text(viewerError)
+                                    .font(.caption).foregroundStyle(DS.Palette.textSecondary)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal, DS.Space.l)
+                                Button {
+                                    retryViewerPreview()
+                                } label: {
+                                    Label(L10n.text("重試渲染"), systemImage: "arrow.clockwise")
+                                }
+                                .buttonStyle(DSSecondaryButtonStyle())
+                            } else {
+                                ProgressView().tint(.white)
+                                Text(L10n.text("準備 3DGS 預覽…"))
+                                    .font(.subheadline).foregroundStyle(DS.Palette.textSecondary)
+                            }
+                        }
+                        .padding(DS.Space.m)
+                        .frame(maxWidth: 340)
                     }
                 }
                 .accessibilityLabel(L10n.text("3DGS 模型預覽，單指旋轉、雙指平移、捏合縮放"))
@@ -1056,16 +1087,38 @@ struct GaussianTrainingView: View {
     }
 
     private func loadViewer() async {
+        guard !loadingViewer else { return }
         loadingViewer = true
+        viewerRendering = false
+        errorTextForViewer = nil
         defer { loadingViewer = false }
         let workspace = self.workspace
         do {
-            let loaded = try await Task.detached(priority: .userInitiated) { try GaussianModelViewer(workspace: workspace) }.value
+            let loaded = try await Task.detached(priority: .userInitiated) {
+                try GaussianModelViewer(workspace: workspace)
+            }.value
             viewer = loaded
+            modelFrame = nil
             errorTextForViewer = nil
+            if loaded.views.isEmpty {
+                errorTextForViewer = L10n.text("模型檔案已讀取，但掃描資料中找不到可用的相機姿態。")
+                return
+            }
             resetView()
         } catch {
+            viewer = nil
+            viewerRendering = false
             errorTextForViewer = error.localizedDescription
+        }
+    }
+
+    private func retryViewerPreview() {
+        errorTextForViewer = nil
+        modelFrame = nil
+        if viewer == nil {
+            Task { await loadViewer() }
+        } else {
+            requestFrame()
         }
     }
 
@@ -1105,7 +1158,14 @@ struct GaussianTrainingView: View {
     }
 
     private func requestFrame() {
-        guard let orbit, viewPixels.width > 0, viewPixels.height > 0 else { return }
+        guard viewPixels.width > 0, viewPixels.height > 0 else { return }
+        guard let orbit else {
+            if !isActive, viewer != nil {
+                viewerRendering = false
+                errorTextForViewer = L10n.text("模型已载入，但找不到可用的初始相机视角。")
+            }
+            return
+        }
         let maxPixels = isActive ? 720.0 * 960.0 : Double(GaussianModelViewer.maxPixels)
         let scale = min(1, (maxPixels / Double(viewPixels.width * viewPixels.height)).squareRoot())
         let request = ViewerRequest(orbit: orbit, captureFrame: nil, width: max(16, Int(Double(viewPixels.width) * scale)),
@@ -1113,8 +1173,21 @@ struct GaussianTrainingView: View {
         if isActive {
             center.updateViewer(request, interactive: interacting)
         } else if let viewer {
-            viewer.render(request) { frame, _ in
-                Task { @MainActor in if let image = frame?.cgImage { modelFrame = image } }
+            viewerRenderGeneration &+= 1
+            let generation = viewerRenderGeneration
+            viewerRendering = true
+            errorTextForViewer = nil
+            viewer.render(request) { frame, _, failure in
+                Task { @MainActor in
+                    guard generation == viewerRenderGeneration else { return }
+                    viewerRendering = false
+                    if let image = frame?.cgImage {
+                        modelFrame = image
+                        errorTextForViewer = nil
+                    } else {
+                        errorTextForViewer = failure ?? L10n.text("GPU 未能生成预览图像，请重试。")
+                    }
+                }
             }
         }
     }
