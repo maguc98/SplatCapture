@@ -1845,7 +1845,7 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
         guard isAttached, !isInBackground, phase == .idle || phase == .scanning else { return }
         interruptionRecoveryTask?.cancel()
         interruptionRecoveryTask = nil
-        hasPendingSessionInterruption = false
+        // Keep rejecting trailing ARFrames until resumeTracking() has actually re-run the session.
         trackingStability.reset()
         poseContinuity.reset()
         sparseTrackingEpoch += 1
@@ -1865,6 +1865,7 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
     }
 
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
+        guard !hasPendingSessionInterruption else { return }
         trackingDiagnostic = Self.trackingDiagnosticText(for: camera.trackingState)
         print("[ARSession] trackingState=\(trackingDiagnostic)")
     }
