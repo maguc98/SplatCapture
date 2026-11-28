@@ -2,8 +2,7 @@
 // Copyright 2026 Kuo Feng-Yuan (KuoFengYuan). See LICENSE and NOTICE.
 //
 //  CaptureView.swift
-//  fable — AR 掃描主畫面（ARSCNView + HUD 疊層）
-//
+//  fable — AR scan screen (ARSCNView + HUD overlay)
 
 import SwiftUI
 import SceneKit
@@ -17,33 +16,51 @@ struct CaptureView: View {
     @State private var reviewCameraReset = 0
 
     var body: some View {
-        ZStack {
-            ARViewContainer(controller: controller, isActive: controller.phase == .idle || controller.phase == .scanning)
-                .ignoresSafeArea()
-            // review / exporting / done 期間以 3D 檢視器覆蓋 AR 畫面（AR view 保持存活以便續掃）
-            if showReview {
-                ReviewPointCloudView(points: controller.reviewPoints,
-                                     trajectory: controller.reviewTrajectory,
-                                     resetCameraToken: reviewCameraReset)
-                    .ignoresSafeArea()
-                    .id(controller.reviewPoints.count)   // 續掃後重新處理 → 重建場景
+        GeometryReader { geometry in
+            let portrait = geometry.size.height >= geometry.size.width
+            // Portrait: 3:4 viewfinder. Landscape: 4:3. Keep the live camera preview
+            // deliberately framed instead of filling the entire screen.
+            let previewRatio: CGFloat = portrait ? 3.0 / 4.0 : 4.0 / 3.0
+            let previewSize = framedSize(in: geometry.size, aspectRatio: previewRatio)
+
+            ZStack {
+                Color.black.ignoresSafeArea()
+
+                if showReview {
+                    ReviewPointCloudView(points: controller.reviewPoints,
+                                         trajectory: controller.reviewTrajectory,
+                                         resetCameraToken: reviewCameraReset)
+                        .ignoresSafeArea()
+                        .id(controller.reviewPoints.count)
+                } else {
+                    ARViewContainer(controller: controller,
+                                  isActive: controller.phase == .idle || controller.phase == .scanning)
+                        .frame(width: previewSize.width, height: previewSize.height)
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(.white.opacity(0.16), lineWidth: 1)
+                                .allowsHitTesting(false)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: portrait)
+                }
+
+                if controller.phase == .processing {
+                    FusionProcessingView(progress: controller.exportProgress,
+                                         stage: controller.processingStage,
+                                         detail: controller.statusText,
+                                         frameCount: controller.keyframeCount,
+                                         startedAt: controller.processingStartedAt)
+                } else {
+                    HUDOverlay(controller: controller,
+                               onResetView: showReview ? { reviewCameraReset += 1 } : nil,
+                               onTrain: onTrain)
+                }
             }
-            if controller.phase == .processing {
-                FusionProcessingView(progress: controller.exportProgress,
-                                     stage: controller.processingStage,
-                                     detail: controller.statusText,
-                                     frameCount: controller.keyframeCount,
-                                     startedAt: controller.processingStartedAt)
-            } else {
-                HUDOverlay(controller: controller,
-                           onResetView: showReview ? { reviewCameraReset += 1 } : nil,
-                           onTrain: onTrain)
-            }
+            .statusBarHidden()
         }
-        .statusBarHidden()
-        // 平面圖用獨立頁面而非疊層：它的資訊與操作跟點雲檢視完全不同一組，
-        // 疊在 HUD 上兩邊會互相打架（標頭被統計面板夾住、圖例被底部按鈕壓掉）。
-        // fullScreenCover 也順便讓 HUD 整個退場，不必逐項判斷該不該隱藏。
+        // 平面图用独立页面而非叠层，避免 HUD 与平面图互相遮挡。
         .fullScreenCover(isPresented: $controller.showFloorPlan) {
             if let fp = controller.floorPlanData {
                 FloorPlanView(data: fp,
@@ -52,14 +69,21 @@ struct CaptureView: View {
                               showFurniture: $controller.showPlanFurniture)
             }
         }
-        // Capture needs the camera, AR tracking and the GPU: 3DGS training waits meanwhile.
+        // Capture needs the camera, AR tracking and GPU: 3DGS training waits meanwhile.
         .onAppear { TrainingCenter.shared.setCapturing(true) }
         .onDisappear { TrainingCenter.shared.setCapturing(false) }
         .onChange(of: scenePhase) { _, phase in
-            // 系統權限提示的 inactive 不等於離開 App。
+            // 系统权限提示的 inactive 不等于离开 App。
             if phase == .background { controller.sceneActivityChanged(isActive: false) }
             if phase == .active { controller.sceneActivityChanged(isActive: true) }
         }
+    }
+
+    private func framedSize(in size: CGSize, aspectRatio: CGFloat) -> CGSize {
+        guard size.width > 0, size.height > 0 else { return .zero }
+        let width = min(size.width, size.height * aspectRatio)
+        let height = width / aspectRatio
+        return CGSize(width: width, height: height)
     }
 
     private var showReview: Bool {
@@ -83,15 +107,14 @@ private struct ARViewContainer: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: ARSCNView, context: Context) {
-        // The view/session stays available for resume, but the covered camera must not keep
-        // rendering beside fusion or a second review SCNView.
+        // Keep the session available for resume, but pause rendering while covered.
         uiView.isHidden = !isActive
         uiView.isPlaying = isActive
         uiView.rendersContinuously = isActive
     }
 
     static func dismantleUIView(_ uiView: ARSCNView, coordinator: Coordinator) {
-        // 開啟平面圖不應結束 session；只有 AR view 真正移除時釋放資源。
+        // Only tear down the session when the AR view is truly removed.
         coordinator.controller.teardown()
     }
 
