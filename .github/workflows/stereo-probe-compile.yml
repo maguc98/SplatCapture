@@ -1,0 +1,19 @@
+name: Stereo Probe Compile
+on:
+  push:
+    branches:
+      - research/multicam-stereo-probe
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build iOS Simulator target
+        run: |
+          xcodebuild -project arkit-3dgs-scanner.xcodeproj \
+            -scheme arkit-3dgs-scanner \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
