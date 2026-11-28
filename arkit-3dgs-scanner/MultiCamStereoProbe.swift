@@ -58,7 +58,7 @@ final class MultiCamStereoProbe: NSObject, ObservableObject {
             authorization = await AVCaptureDevice.requestAccess(for: .video) ? .authorized : .denied
         }
         guard authorization == .authorized else {
-            report += "\\n\\n相機權限未授權；請在系統設定允許相機存取。"
+            report += "\n\n相機權限未授權；請在系統設定允許相機存取。"
             return
         }
         guard AVCaptureMultiCamSession.isMultiCamSupported else {
