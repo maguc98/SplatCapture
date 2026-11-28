@@ -119,8 +119,13 @@ final class MultiCamStereoProbe: NSObject, ObservableObject {
             session.addConnection(ultraConnection)
             session.commitConfiguration()
 
-            session.startRunning()
-            isRunning = session.isRunning
+            let started = await withCheckedContinuation { continuation in
+                sessionQueue.async {
+                    self.session.startRunning()
+                    continuation.resume(returning: self.session.isRunning)
+                }
+            }
+            isRunning = started
             report += "\n\n双摄采集：\(isRunning ? "启动成功" : "未启动")\n请保持运行约 15 秒观察帧率。"
         } catch {
             if session.isRunning { session.stopRunning() }
