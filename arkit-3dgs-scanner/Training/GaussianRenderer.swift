@@ -57,7 +57,10 @@ nonisolated final class GaussianRenderer: @unchecked Sendable {
     }
 
     private func run(_ body: (MTLComputeCommandEncoder) throws -> Void) throws {
-        guard let buffer = metal.queue.makeCommandBuffer(), let encoder = buffer.makeComputeCommandEncoder() else { return }
+        guard let buffer = metal.queue.makeCommandBuffer(),
+              let encoder = buffer.makeComputeCommandEncoder() else {
+            throw GaussianTrainer.TrainingError.gpuFailure("无法建立 GPU 渲染命令缓冲区")
+        }
         try body(encoder)
         encoder.endEncoding()
         buffer.commit()
@@ -65,31 +68,82 @@ nonisolated final class GaussianRenderer: @unchecked Sendable {
         if let error = buffer.error { throw GaussianTrainer.TrainingError.gpuFailure(error.localizedDescription) }
     }
 
-    /// Returns nil when the view needs more tile intersections than the buffers hold.
+    /// Renders at the requested size and progressively downsamples when the current view
+    /// exceeds the fixed tile-intersection budget. A large or close-up model must still produce
+    /// an image instead of returning nil (which previously left the UI spinner running forever).
     func render(model: GaussianModel, camera input: GaussianCamera, shDegree: Int, isp: PPISPUniforms?,
                 background: SIMD3<Float> = .zero) throws -> RenderedFrame? {
-        var camera = input
-        guard model.count > 0, camera.width * camera.height <= maxPixels else { return nil }
-        camera.sh = SIMD4(UInt32(shDegree), UInt32((model.shDegree + 1) * (model.shDegree + 1)), UInt32(model.count), 0)
-        target.width = camera.width
-        target.height = camera.height
-        raster.resetTotal()
-        try run { e in try raster.encodeProjection(e, camera: camera, layout: model.layout, model: model.params, count: model.count) }
-        let m = raster.intersectionCount
-        guard m <= raster.intersectionCapacity else { return nil }
-        let size = SIMD2<UInt32>(UInt32(camera.width), UInt32(camera.height))
-        let groups = ((camera.width + 15) / 16, (camera.height + 15) / 16)
-        try run { e in
-            try raster.encodeRaster(e, camera: camera, count: model.count, intersections: m, target: target, background: background)
-            var source = target.image
-            if let isp {
-                e.dispatch(ispPipeline, groups: groups, size: (16, 16), [.buffer(target.image), .buffer(ispBuffer), .value(isp), .value(size)])
-                source = ispBuffer
+        guard model.count > 0, input.width > 0, input.height > 0,
+              input.width * input.height <= maxPixels else { return nil }
+
+        var width = input.width
+        var height = input.height
+        let minimumEdge = 256
+        let maxAttempts = 5
+        var lastIntersections = 0
+
+        for attempt in 0..<maxAttempts {
+            var camera = input
+            let sx = Float(width) / Float(input.width)
+            let sy = Float(height) / Float(input.height)
+            camera.intrinsics = SIMD4(input.intrinsics.x * sx, input.intrinsics.y * sy,
+                                      input.intrinsics.z * sx, input.intrinsics.w * sy)
+            camera.dims = SIMD4(UInt32(width), UInt32(height),
+                                UInt32((width + GaussianCamera.tile - 1) / GaussianCamera.tile),
+                                UInt32((height + GaussianCamera.tile - 1) / GaussianCamera.tile))
+            camera.sh = SIMD4(UInt32(shDegree), UInt32((model.shDegree + 1) * (model.shDegree + 1)),
+                              UInt32(model.count), 0)
+
+            target.width = width
+            target.height = height
+            raster.resetTotal()
+            try run { e in
+                try raster.encodeProjection(e, camera: camera, layout: model.layout,
+                                            model: model.params, count: model.count)
             }
-            e.dispatch(toRGBA, groups: groups, size: (16, 16), [.buffer(source), .buffer(output), .value(size)])
+            let intersections = raster.intersectionCount
+            lastIntersections = intersections
+
+            if intersections <= raster.intersectionCapacity {
+                let size = SIMD2<UInt32>(UInt32(width), UInt32(height))
+                let groups = ((width + 15) / 16, (height + 15) / 16)
+                try run { e in
+                    try raster.encodeRaster(e, camera: camera, count: model.count,
+                                            intersections: intersections, target: target,
+                                            background: background)
+                    var source = target.image
+                    if let isp {
+                        e.dispatch(ispPipeline, groups: groups, size: (16, 16),
+                                   [.buffer(target.image), .buffer(ispBuffer), .value(isp), .value(size)])
+                        source = ispBuffer
+                    }
+                    e.dispatch(toRGBA, groups: groups, size: (16, 16),
+                               [.buffer(source), .buffer(output), .value(size)])
+                }
+                return RenderedFrame(width: width, height: height,
+                                     pixels: Data(bytes: output.contents(), count: width * height * 4))
+            }
+
+            // Intersection pressure roughly follows pixel/tile area. Leave 10% spare room so
+            // the next pass does not land exactly on the fixed buffer limit.
+            guard attempt + 1 < maxAttempts, width > minimumEdge, height > minimumEdge else {
+                throw GaussianRasterizer.RenderError.intersectionOverflow(
+                    needed: intersections, capacity: raster.intersectionCapacity)
+            }
+            let ratio = sqrt(Double(raster.intersectionCapacity) / Double(max(1, intersections))) * 0.9
+            let scale = min(0.8, max(0.4, ratio))
+            let nextWidth = max(minimumEdge, Int(Double(width) * scale))
+            let nextHeight = max(minimumEdge, Int(Double(height) * scale))
+            guard nextWidth < width || nextHeight < height else {
+                throw GaussianRasterizer.RenderError.intersectionOverflow(
+                    needed: lastIntersections, capacity: raster.intersectionCapacity)
+            }
+            width = nextWidth
+            height = nextHeight
         }
-        return RenderedFrame(width: camera.width, height: camera.height,
-                             pixels: Data(bytes: output.contents(), count: camera.width * camera.height * 4))
+
+        throw GaussianRasterizer.RenderError.intersectionOverflow(
+            needed: lastIntersections, capacity: raster.intersectionCapacity)
     }
 }
 
