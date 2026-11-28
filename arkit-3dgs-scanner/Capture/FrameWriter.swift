@@ -199,7 +199,7 @@ actor FrameWriter {
             let data = try reportEncoder.encode(report)
             try data.write(to: stereoDir.appendingPathComponent("report.json"), options: [.atomic])
         } catch {
-            print("[StereoCapture] 無法儲存同步驗收報告：\\(error.localizedDescription)")
+            print("[StereoCapture] 無法儲存同步驗收報告：\(error.localizedDescription)")
         }
     }
 
