@@ -24,6 +24,12 @@ nonisolated struct CaptureConfig: Sendable {
     var sparseTrackMaxGapS: Double = 2
     var sparseMaxCandidates = 20_000
 
+    // MARK: - Experimental MultiCam sidecar
+    /// Keep the standalone MultiCam probe available, but do not open a second capture session
+    /// during production ARKit scanning by default. It can interrupt ARSession on devices where
+    /// both sessions contend for the rear physical cameras.
+    var enableStereoSidecarDuringScan = false
+
     // MARK: - 停止後的純 RGB 多視角重建（不產生 LiDAR depth sidecar）
     var reconstructFromImages = true
     /// 匹配影像長邊（像素）；內參等比縮放。
