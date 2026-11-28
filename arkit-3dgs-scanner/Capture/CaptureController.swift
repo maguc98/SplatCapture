@@ -31,6 +31,11 @@ final class CaptureController: NSObject, ObservableObject {
         case done
     }
 
+    /// Independent SceneKit scene for a live fused-point preview window.
+    @Published private(set) var livePreviewScene = SCNScene()
+    @Published private(set) var livePreviewPointCount = 0
+    private var livePreviewTileNodes: [Int64: SCNNode] = [:]
+
     // MARK: - UI 狀態
     @Published private(set) var phase: Phase = .idle
     @Published var assessment = QualityAssessment()
@@ -1445,7 +1450,10 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
             }
             let moved = current.filter { latestTileTransforms[$0.key] != $0.value }
             latestTileTransforms = current
-            if !moved.isEmpty { visualizer?.syncTileTransforms(moved) }
+            if !moved.isEmpty {
+                visualizer?.syncTileTransforms(moved)
+                for (key, transform) in moved { livePreviewTileNodes[key]?.simdTransform = transform }
+            }
         }
 
         // 點雲連續融合（~10Hz，與快門解耦）：只收「姿態可靠 + 清晰 + 相機夠穩」的幀。
@@ -1598,7 +1606,22 @@ extension CaptureController: @preconcurrency ARSessionDelegate {
                      m.columns.3 = SIMD4<Float>(tile.center.x, tile.center.y, tile.center.z, 1)
                      return m }()
             visualizer?.updateTile(tile, transform: xform)
+            let miniNode = livePreviewTileNodes[tile.key] ?? {
+                let node = SCNNode()
+                livePreviewScene.rootNode.addChildNode(node)
+                livePreviewTileNodes[tile.key] = node
+                return node
+            }()
+            miniNode.geometry = PointCloudRendering.geometry(positions: tile.positions,
+                                                            colors: tile.colors,
+                                                            indices: tile.indices,
+                                                            count: tile.count,
+                                                            minScreenRadius: 1.5,
+                                                            maxScreenRadius: 6,
+                                                            pointSize: 0.01)
+            miniNode.simdTransform = xform
         }
+        livePreviewPointCount = batch.pointCount
         SCNTransaction.commit()
         if pointCount != batch.pointCount { pointCount = batch.pointCount }
         if abs(fusionCompleteness - batch.completeness) > 0.005 { fusionCompleteness = batch.completeness }
