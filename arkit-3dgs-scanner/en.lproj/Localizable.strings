@@ -731,3 +731,8 @@
 "ARKit 自動恢復已重試兩次仍未成功，請退出掃描頁後重新開啟相機" = "ARKit recovery failed after two attempts. Exit the scan screen and reopen the camera.";
 "ARKit 啟動失敗：%@" = "ARKit startup failed: %@";
 "ARKit 相機工作階段被系統中斷，已釋放雙攝輔助相機並準備重新啟動追蹤" = "The ARKit camera session was interrupted. The auxiliary stereo session was stopped and tracking is restarting.";
+
+"App 進入背景，ARKit 相機已暫停" = "App entered the background; ARKit camera is paused";
+"開始掃描後仍未收到 ARKit 影格，請檢查相機權限或重新開啟掃描頁" = "No ARKit frames arrived after scanning started. Check camera permission or reopen the scan screen.";
+"開始掃描後未收到新的 ARKit 影格，正在自動恢復" = "No new ARKit frames arrived after scanning started; attempting recovery";
+"ARKit 相機工作階段仍處於系統中斷狀態" = "The ARKit camera session is still interrupted";
