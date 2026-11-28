@@ -189,6 +189,20 @@ actor FrameWriter {
         stereoFrameIndex = nextID
     }
 
+    /// Writes a summary after capture callbacks and all sidecar writes have drained.
+    func writeStereoReport(_ report: StereoCaptureReport) {
+        let stereoDir = sessionDir.appendingPathComponent("stereo", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: stereoDir, withIntermediateDirectories: true)
+            let reportEncoder = JSONEncoder()
+            reportEncoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try reportEncoder.encode(report)
+            try data.write(to: stereoDir.appendingPathComponent("report.json"), options: [.atomic])
+        } catch {
+            print("[StereoCapture] 無法儲存同步驗收報告：\\(error.localizedDescription)")
+        }
+    }
+
     func flushStereo() {
         try? stereoRecordsHandle?.synchronize()
     }
