@@ -117,16 +117,20 @@ struct FloorPlanView: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             HStack(spacing: DS.Space.s) {
-                floorMetric(value: data.isFromPointCloud
-                            ? L10n.text("\(data.walls.count) 牆")
-                            : L10n.text("\(data.roomCount) 房"),
-                            label: data.isFromPointCloud ? L10n.text("點雲抽取") : L10n.text("房間"),
-                            symbol: "square.grid.2x2")
-                floorMetric(value: L10n.text("\(data.walls.count)"),
+                if !data.isFromPointCloud {
+                    floorMetric(value: data.roomCount.formatted(),
+                                label: L10n.text("房間"),
+                                symbol: "square.grid.2x2")
+                }
+                floorMetric(value: data.walls.count.formatted(),
                             label: L10n.text("牆"),
                             symbol: "rectangle.split.2x2")
-                if !data.isFromPointCloud {
-                    floorMetric(value: L10n.text("\(data.doors.count + data.windows.count)"),
+                if data.isFromPointCloud {
+                    floorMetric(value: L10n.text("點雲抽取"),
+                                label: L10n.text("來源"),
+                                symbol: "point.3.connected.trianglepath.dotted")
+                } else {
+                    floorMetric(value: (data.doors.count + data.windows.count).formatted(),
                                 label: L10n.text("門窗"),
                                 symbol: "door.left.hand.open")
                 }
