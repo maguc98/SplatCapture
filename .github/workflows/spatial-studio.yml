@@ -3,7 +3,7 @@ name: Spatial Studio UI validation and IPA
 on:
   push:
     branches:
-      - "redesign/**"
+      - "Enhance/**"
   pull_request:
     branches:
       - main
