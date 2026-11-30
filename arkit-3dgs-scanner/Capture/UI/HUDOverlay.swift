@@ -54,9 +54,9 @@ struct HUDOverlay: View {
             // 横屏快门独立靠右，不再叠在一个空的底部大面板上。
             if landscape && (controller.phase == .idle || controller.phase == .scanning) {
                 captureColumn
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.trailing, DS.Space.m)
                     .padding(.bottom, DS.Space.m)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .zIndex(3)
             }
 
