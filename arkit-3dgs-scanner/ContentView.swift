@@ -211,7 +211,7 @@ struct ContentView: View {
 
     private var dashboardMetrics: some View {
         HStack(spacing: DS.Space.s) {
-            dashboardMetric(value: scanCount.map(String.init) ?? "—",
+            dashboardMetric(value: scanCount.map { String($0) } ?? "—",
                             title: L10n.text("已保存"),
                             subtitle: L10n.text("次掃描"),
                             symbol: "square.stack.3d.up",
