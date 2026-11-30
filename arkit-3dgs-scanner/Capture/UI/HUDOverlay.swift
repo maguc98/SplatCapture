@@ -62,22 +62,22 @@ struct HUDOverlay: View {
 
             if controller.phase == .scanning {
                 toolRail
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(.leading, DS.Space.m)
-                    .padding(.top, landscape ? 126 : 252)
+                    .padding(.top, landscape ? 150 : 286)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .zIndex(4)
 
                 livePointCloudCard
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     .padding(.leading, DS.Space.m)
                     .padding(.bottom, landscape ? 24 : 188)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     .zIndex(3)
             }
 
             guidanceBanner
+                .padding(.top, landscape ? 150 : 286)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .padding(.top, landscape ? 126 : 252)
                 .zIndex(5)
         }
         .sheet(isPresented: $showAdvanced) { scanSettings }
