@@ -602,8 +602,9 @@ struct GaussianTrainingView: View {
     private var hardwareModelName: String {
         var systemInfo = utsname()
         uname(&systemInfo)
+        let machineCapacity = MemoryLayout.size(ofValue: systemInfo.machine)
         let identifier = withUnsafePointer(to: &systemInfo.machine) { pointer in
-            pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: systemInfo.machine)) {
+            pointer.withMemoryRebound(to: CChar.self, capacity: machineCapacity) {
                 String(cString: $0)
             }
         }
