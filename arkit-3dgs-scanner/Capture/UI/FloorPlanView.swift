@@ -38,9 +38,10 @@ struct FloorPlanView: View {
     var body: some View {
         ZStack {
             DS.Palette.canvas.ignoresSafeArea()
-            VStack(spacing: 0) {
+            VStack(spacing: DS.Space.s) {
                 topBar
                 summary
+                    .padding(.horizontal, DS.Space.m)
                 if data.walls.isEmpty {
                     Spacer()
                     VStack(spacing: 8) {
@@ -51,10 +52,11 @@ struct FloorPlanView: View {
                             .multilineTextAlignment(.center)
                             .foregroundStyle(.white.opacity(0.5))
                     }
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(DS.Palette.textSecondary)
                     Spacer()
                 } else {
                     plan
+                        .padding(.horizontal, DS.Space.s)
                 }
                 legend
             }
@@ -80,39 +82,55 @@ struct FloorPlanView: View {
     // MARK: - 自己的頂部列（獨立頁面，不再借用 HUD 的空間）
 
     private var topBar: some View {
-        HStack {
+        HStack(spacing: DS.Space.s) {
             Button(action: onClose) {
-                Label(L10n.text("回到點雲"), systemImage: "chevron.left")
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .bold))
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(DSIconButtonStyle())
-            Spacer()
-            Text(L10n.text("平面圖")).font(.headline).foregroundStyle(.white)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("SPATIAL STUDIO")
+                    .font(.caption2.weight(.black))
+                    .tracking(1.4)
+                    .foregroundStyle(DS.Palette.accent)
+                Text(L10n.text("平面圖"))
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(DS.Palette.textPrimary)
+            }
             Spacer()
             Button { showFurniture.toggle() } label: {
-                Label(L10n.text("顯示家具"), systemImage: showFurniture ? "chair.lounge.fill" : "chair.lounge")
+                Image(systemName: showFurniture ? "chair.lounge.fill" : "chair.lounge")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(DSIconButtonStyle(isSelected: showFurniture, tint: DS.Palette.warning))
+            .accessibilityLabel(L10n.text("顯示家具"))
             .accessibilityValue(showFurniture ? L10n.text("已開啟") : L10n.text("已關閉"))
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
+        .padding(.horizontal, DS.Space.m)
+        .padding(.vertical, DS.Space.s)
     }
 
     // MARK: - 驗收數字：一行講完，不要排成大字
 
     private var summary: some View {
-        VStack(spacing: 6) {
-            // 點雲版不列門窗：它是**刻意**不推論門窗的（牆上的缺口跟「沒掃到」
-            // 在點雲裡長得一樣），列一個永遠是 0 的欄位只會讓人以為掃壞了。
-            Text(data.isFromPointCloud
-                 ? L10n.text("\(data.walls.count) 牆 · 由點雲抽出")
-                 : L10n.text("\(data.roomCount) 房 · \(data.walls.count) 牆 · ")
-                   + L10n.text("\(data.doors.count) 門 · \(data.windows.count) 窗"))
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.white)
-            // 拿雷射測距儀對照時看的就是這三個數
-            // 外接尺寸用 drawnSizeM（外緣到外緣）而非 sizeM（牆中心線）——
-            // 圖上的尺寸標註標的就是前者，用後者會出現「標頭 4.48 / 圖上 4.71」的矛盾
+        VStack(alignment: .leading, spacing: DS.Space.s) {
+            HStack(spacing: DS.Space.s) {
+                floorMetric(value: data.isFromPointCloud
+                            ? L10n.text("\(data.walls.count) 牆")
+                            : L10n.text("\(data.roomCount) 房"),
+                            label: data.isFromPointCloud ? L10n.text("點雲抽取") : L10n.text("房間"),
+                            symbol: "square.grid.2x2")
+                floorMetric(value: L10n.text("\(data.walls.count)"),
+                            label: L10n.text("牆"),
+                            symbol: "rectangle.split.2x2")
+                if !data.isFromPointCloud {
+                    floorMetric(value: L10n.text("\(data.doors.count + data.windows.count)"),
+                                label: L10n.text("門窗"),
+                                symbol: "door.left.hand.open")
+                }
+            }
             Text(data.floorAreaM2 > 0.5
                  ? String(format: L10n.text("地板 %.1f m²　·　外接 %.2f × %.2f m　·　樓高 %.2f m"),
                           data.floorAreaM2, data.drawnSizeM.x, data.drawnSizeM.y,
@@ -120,15 +138,9 @@ struct FloorPlanView: View {
                  : String(format: L10n.text("外接 %.2f × %.2f m　·　最長牆 %.2f m　·　樓高 %.2f m"),
                           data.drawnSizeM.x, data.drawnSizeM.y, data.longestWallM,
                           data.medianWallHeightM))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.white.opacity(0.6))
-            // 資料本身不完整時直接說明原因與該怎麼補救 ——
-            // 這不是 UI 問題也不是 bug，是掃描路徑沒有沿牆走：
-            // 平面圖要沿牆掃，3DGS 要繞著物件多視角拍，兩者不是同一條路徑。
-            //
-            // 尾註要跟著來源走。這裡原本寫死「RoomPlan 需要…」，
-            // 而平面圖現在也可能是點雲抽出來的 —— 對點雲版講 RoomPlan 的注意事項
-            // 是保證誤導的建議，使用者照著做也不會變好。
+                .font(.caption.monospacedDigit().weight(.medium))
+                .foregroundStyle(DS.Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
             if let reason = data.incompleteReason {
                 warn(reason + (data.isFromPointCloud
                      ? L10n.text("（3DGS 那種繞著物件拍的路徑產生不出完整的牆）")
@@ -136,17 +148,30 @@ struct FloorPlanView: View {
                        + L10n.text("3DGS 那種繞著物件拍的路徑產生不出完整的牆）")))
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
+        .padding(DS.Space.m)
+        .dsCard(radius: DS.Radius.l, padding: 0)
+    }
+
+    private func floorMetric(value: String, label: String, symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Image(systemName: symbol).font(.caption.weight(.semibold)).foregroundStyle(DS.Palette.accent)
+            Text(value).font(.headline.weight(.bold).monospacedDigit()).foregroundStyle(DS.Palette.textPrimary)
+            Text(label).font(.caption2.weight(.semibold)).foregroundStyle(DS.Palette.textTertiary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DS.Space.s)
+        .background(DS.Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
     }
 
     private func warn(_ text: String) -> some View {
         Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.caption2)
-            .foregroundStyle(.orange)
+            .font(.caption)
+            .foregroundStyle(DS.Palette.warning)
             .multilineTextAlignment(.leading)
-            .padding(.top, 2)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(DS.Space.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(DS.Palette.warning.opacity(0.09), in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
     }
 
     // MARK: - 平面圖本體
@@ -283,16 +308,23 @@ struct FloorPlanView: View {
     // MARK: - 圖例
 
     private var legend: some View {
-        HStack(spacing: 14) {
-            key(Self.color(.wall), L10n.text("牆")); key(Self.color(.door), L10n.text("門"))
-            key(Self.color(.window), L10n.text("窗")); key(Self.color(.opening), L10n.text("開口"))
-            Spacer()
-            Text(L10n.text("點房間可命名 · 雙擊置中")).foregroundStyle(.white.opacity(0.45))
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: DS.Space.m) {
+                key(Self.color(.wall), L10n.text("牆"))
+                key(Self.color(.door), L10n.text("門"))
+                key(Self.color(.window), L10n.text("窗"))
+                key(Self.color(.opening), L10n.text("開口"))
+                Text(L10n.text("點房間可命名 · 雙擊置中"))
+                    .foregroundStyle(DS.Palette.textTertiary)
+                    .lineLimit(1)
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(DS.Palette.textSecondary)
+            .padding(.horizontal, DS.Space.m)
+            .padding(.vertical, DS.Space.s)
         }
-        .font(.caption2)
-        .foregroundStyle(.white.opacity(0.8))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .background(DS.Palette.surface.opacity(0.9))
+        .overlay(alignment: .top) { Rectangle().fill(DS.Palette.stroke).frame(height: 0.7) }
     }
 
     private func key(_ c: Color, _ label: String) -> some View {
