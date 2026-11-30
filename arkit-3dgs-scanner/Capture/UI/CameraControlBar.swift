@@ -13,7 +13,24 @@ struct CameraControlBar: View {
     let enabled: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: DS.Space.s) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("CAMERA CONTROLS")
+                        .font(.caption2.weight(.black))
+                        .tracking(1.35)
+                        .foregroundStyle(DS.Palette.accent)
+                    Text(L10n.text("相機進階控制"))
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(DS.Palette.textPrimary)
+                }
+                Spacer()
+                if !enabled {
+                    Label(L10n.text("掃描中已鎖定"), systemImage: "lock.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(DS.Palette.warning)
+                }
+            }
             ForEach(CameraControls.Item.allCases) { item in
                 DisclosureGroup(isExpanded: Binding(
                     get: { controls.expanded == item },
@@ -22,20 +39,48 @@ struct CameraControlBar: View {
                         controls.expanded = expanded ? item : nil
                     })) {
                     slider(for: item)
+                        .padding(.top, DS.Space.xs)
                 } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label(item.label, systemImage: item.symbol)
-                        Text(valueText(item)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    HStack(spacing: DS.Space.s) {
+                        Image(systemName: item.symbol)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(DS.Palette.accent)
+                            .frame(width: 38, height: 38)
+                            .background(DS.Palette.accent.opacity(0.11),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.label)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(DS.Palette.textPrimary)
+                            Text(valueText(item))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(DS.Palette.textSecondary)
+                        }
+                        Spacer()
+                        if controls.expanded == item {
+                            Text(L10n.text("調整中"))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(DS.Palette.accent)
+                        }
                     }
+                    .contentShape(Rectangle())
                 }
+                .padding(DS.Space.s)
+                .background(DS.Palette.surfaceRaised,
+                            in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous)
+                    .strokeBorder(controls.expanded == item ? DS.Palette.accent.opacity(0.35) : DS.Palette.stroke,
+                                  lineWidth: 0.8))
+                .tint(DS.Palette.accent)
             }
             Button {
                 controls.resetAll()
                 controls.expanded = nil
             } label: {
                 Label(L10n.text("重設相機參數"), systemImage: "arrow.uturn.backward")
-                    .frame(minHeight: 44)
+                    .frame(maxWidth: .infinity, minHeight: DS.Size.control)
             }
+            .buttonStyle(DSSecondaryButtonStyle(fill: true))
             .disabled(!controls.hasManualOverride)
         }
         .disabled(!enabled)
@@ -85,10 +130,10 @@ struct CameraControlBar: View {
             }
             if item == .shutter {
                 Text(L10n.text("較長曝光會增加運動模糊風險"))
-                    .font(.caption2).foregroundStyle(.white.opacity(0.6))
+                    .font(.caption2).foregroundStyle(DS.Palette.textSecondary)
             }
         }
-        .tint(.cyan)
+        .tint(DS.Palette.accent)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(item.label)
         .padding(.vertical, 10)
