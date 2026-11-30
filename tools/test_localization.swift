@@ -14,7 +14,7 @@ import Foundation
         func english(_ message: LocalizedMessage) -> String { L10n.render(message, language: .english, bundle: en) }
         func chinese(_ message: LocalizedMessage) -> String { L10n.render(message, language: .simplifiedChinese, bundle: zh) }
         check(AppLanguage.resolve(nil) == .simplifiedChinese, "first launch defaults to Simplified Chinese")
-        check(AppLanguage.resolve("unsupported") == .traditionalChinese, "unknown preferences fall back to Simplified Chinese")
+        check(AppLanguage.resolve("unsupported") == .simplifiedChinese, "unknown preferences fall back to Simplified Chinese")
         check(AppLanguage.resolve("en") == .english, "saved English preference is respected")
         check(chinese("掃描紀錄") == "扫描纪录", "Simplified Chinese lookup")
         check(english("掃描紀錄") == "Scan history", "English lookup")
@@ -43,7 +43,7 @@ import Foundation
         room.customLabel = "My room 客廳"
         check(room.displayName == "My room 客廳", "custom room names are preserved")
         defaults.removeObject(forKey: AppLanguage.preferenceKey)
-        check(AppLanguage.current == .traditionalChinese, "removed preference returns to Simplified Chinese")
+        check(AppLanguage.current == .simplifiedChinese, "removed preference returns to Simplified Chinese")
         print("\(checks) localization checks passed")
     }
 }
