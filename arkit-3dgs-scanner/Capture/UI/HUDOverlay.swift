@@ -14,6 +14,7 @@
 //
 
 import SwiftUI
+import SceneKit
 
 struct HUDOverlay: View {
     @ObservedObject var controller: CaptureController
