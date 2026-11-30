@@ -41,94 +41,152 @@ struct FusionProcessingView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "waveform.path").foregroundStyle(cyan)
-                        Text(L10n.text("空間重建")).font(.caption.weight(.semibold)).tracking(3)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: DS.Space.l) {
+                    HStack(spacing: DS.Space.s) {
+                        Image(systemName: "cube.transparent")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(DS.Palette.accent)
+                            .frame(width: 44, height: 44)
+                            .background(DS.Palette.accent.opacity(0.12),
+                                        in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("SPATIAL STUDIO")
+                                .font(.caption2.weight(.black))
+                                .tracking(1.4)
+                                .foregroundStyle(DS.Palette.accent)
+                            Text(L10n.text("空間重建"))
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(DS.Palette.textPrimary)
+                        }
                         Spacer()
-                        Text(L10n.text("裝置端處理")).font(.caption2)
-                            .foregroundStyle(cyan).padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(cyan.opacity(0.10), in: Capsule())
+                        Text(L10n.text("裝置端處理"))
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(DS.Palette.success)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .background(DS.Palette.success.opacity(0.10), in: Capsule())
                     }
-                    VStack(alignment: .leading, spacing: 8) {
+
+                    VStack(alignment: .leading, spacing: DS.Space.xs) {
                         Text(L10n.text("正在合成你的空間"))
-                            .font(.largeTitle.bold()).fixedSize(horizontal: false, vertical: true)
+                            .font(.system(size: 29, weight: .bold, design: .rounded))
+                            .foregroundStyle(DS.Palette.textPrimary)
                         Text(L10n.text("將拍攝視角與深度逐步融合為 3D 點雲"))
-                            .font(.subheadline).foregroundStyle(.white.opacity(0.6))
+                            .font(.subheadline)
+                            .foregroundStyle(DS.Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+
                     ZStack {
                         TimelineView(.animation(minimumInterval: 1 / 20, paused: reduceMotion || scenePhase != .active)) { context in
                             let time = reduceMotion ? 0 : context.date.timeIntervalSince(startedAt)
                             FusionSynthesisGraphic(time: time, progress: fraction)
-                        }.accessibilityHidden(true)
-                        VStack(spacing: 3) {
+                        }
+                        .accessibilityHidden(true)
+
+                        VStack(spacing: 2) {
                             Text("\(Int(fraction * 100))")
                                 .font(.system(size: progressFont, weight: .light, design: .rounded).monospacedDigit())
-                            Text(L10n.text("整體進度 %")).font(.caption2).foregroundStyle(cyan)
+                                .foregroundStyle(DS.Palette.textPrimary)
+                            Text(L10n.text("整體進度 %"))
+                                .font(.caption2.weight(.bold))
+                                .tracking(1.1)
+                                .foregroundStyle(DS.Palette.accent)
                         }
                     }
-                    .frame(height: min(250, max(170, geometry.size.height * 0.29)))
+                    .frame(height: min(270, max(190, geometry.size.height * 0.31)))
+                    .frame(maxWidth: .infinity)
+                    .background(DS.Palette.surface.opacity(0.55),
+                                in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
+                        .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(L10n.text("處理進度"))
                     .accessibilityValue("\(Int(fraction * 100))%")
 
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(stage.title).font(.title3.bold())
+                    VStack(alignment: .leading, spacing: DS.Space.m) {
+                        HStack(alignment: .center) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(L10n.text("目前階段"))
+                                    .font(.caption.weight(.bold))
+                                    .tracking(1.1)
+                                    .foregroundStyle(DS.Palette.textTertiary)
+                                Text(stage.title)
+                                    .font(.title3.weight(.bold))
+                                    .foregroundStyle(DS.Palette.textPrimary)
+                            }
                             Spacer()
                             TimelineView(.periodic(from: startedAt, by: 1)) { context in
                                 let seconds = max(0, Int(context.date.timeIntervalSince(startedAt)))
                                 Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
-                                    .font(.caption.monospacedDigit()).foregroundStyle(cyan)
+                                    .font(.headline.monospacedDigit())
+                                    .foregroundStyle(DS.Palette.accent)
                                     .accessibilityLabel(L10n.text("已用時間"))
                                     .accessibilityValue(String(format: "%02d:%02d", seconds / 60, seconds % 60))
                             }
                         }
-                        ProgressView(value: fraction).tint(cyan)
-                        Text(detail ?? stage.title).font(.caption).foregroundStyle(.white.opacity(0.65))
+                        DSProgressBar(progress: fraction, height: 7)
+                        Text(detail ?? stage.title)
+                            .font(.caption)
+                            .foregroundStyle(DS.Palette.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack {
                             Label(L10n.text("\(frameCount) 張影像"), systemImage: "photo.stack")
                             Spacer()
                             Text(L10n.text("階段 \(stage.rawValue + 1) / \(ScanProcessingStage.allCases.count)"))
-                        }.font(.caption2).foregroundStyle(.white.opacity(0.45))
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(DS.Palette.textTertiary)
                     }
-                    .padding(20)
-                    .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 22))
-                    .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(cyan.opacity(0.18)))
+                    .padding(DS.Space.l)
+                    .dsCard(radius: DS.Radius.xl, padding: 0)
 
-                    VStack(spacing: 15) {
+                    VStack(alignment: .leading, spacing: DS.Space.s) {
+                        Text(L10n.text("重建流程"))
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(DS.Palette.textPrimary)
                         ForEach(ScanProcessingStage.allCases, id: \.rawValue) { step in
-                            HStack(spacing: 12) {
+                            HStack(spacing: DS.Space.s) {
                                 Image(systemName: step.rawValue < stage.rawValue ? "checkmark.circle.fill" : step.icon)
-                                    .frame(width: 22)
-                                    .foregroundStyle(step.rawValue <= stage.rawValue ? cyan : .white.opacity(0.25))
-                                Text(step.title).font(.subheadline)
-                                    .foregroundStyle(step.rawValue <= stage.rawValue ? .white : .white.opacity(0.35))
-                                Spacer()
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(step.rawValue <= stage.rawValue ? DS.Palette.accent : DS.Palette.textTertiary)
+                                    .frame(width: 28, height: 28)
+                                    .background((step.rawValue <= stage.rawValue ? DS.Palette.accent : DS.Palette.textTertiary).opacity(0.10),
+                                                in: Circle())
+                                Text(step.title)
+                                    .font(.subheadline.weight(step == stage ? .semibold : .medium))
+                                    .foregroundStyle(step.rawValue <= stage.rawValue ? DS.Palette.textPrimary : DS.Palette.textTertiary)
+                                Spacer(minLength: 0)
                                 if step == stage {
-                                    Text(L10n.text("處理中")).font(.caption2).foregroundStyle(cyan)
+                                    Text(L10n.text("處理中"))
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(DS.Palette.accent)
                                 } else if step.rawValue < stage.rawValue {
-                                    Text(L10n.text("已完成")).font(.caption2).foregroundStyle(.white.opacity(0.4))
+                                    Text(L10n.text("已完成"))
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(DS.Palette.success)
                                 }
                             }
+                            .padding(.vertical, 3)
                         }
-                    }.padding(.horizontal, 6)
-                    Text(L10n.text("請保持 App 開啟。照片越多，處理時間越長；完成後會自動顯示預覽。"))
-                        .font(.caption).foregroundStyle(.white.opacity(0.45))
+                    }
+                    .padding(DS.Space.l)
+                    .dsCard(radius: DS.Radius.xl, padding: 0)
+
+                    Label(L10n.text("請保持 App 開啟。照片越多，處理時間越長；完成後會自動顯示預覽。"),
+                          systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(DS.Palette.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(28)
-                .frame(maxWidth: 540)
+                .padding(DS.Space.m)
+                .frame(maxWidth: 600)
                 .frame(maxWidth: .infinity)
             }
-            .background {
-                LinearGradient(colors: [Color(red: 0.02, green: 0.075, blue: 0.11), Color(red: 0.015, green: 0.025, blue: 0.045)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
-            }
+            .background(DS.Palette.canvas.ignoresSafeArea())
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(DS.Palette.textPrimary)
         .preferredColorScheme(.dark)
     }
 }
