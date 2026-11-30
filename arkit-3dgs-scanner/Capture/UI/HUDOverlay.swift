@@ -34,6 +34,7 @@ struct HUDOverlay: View {
     @State private var summaryExpanded = false
     /// 手勢說明只在剛進入檢視時短暫出現。
     @State private var showGestureHint = true
+    @State private var scanStartedAt: Date?
 
     private var landscape: Bool { verticalSizeClass == .compact }
 
@@ -50,37 +51,25 @@ struct HUDOverlay: View {
             if controller.phase == .scanning { toolRail }
             bottomCluster
             if controller.phase == .scanning {
-                LivePointCloudMiniPreview(controller: controller)
-                    .frame(width: landscape ? 188 : 142, height: landscape ? 132 : 100)
-                    .overlay(alignment: .topLeading) {
-                        HStack(spacing: 5) {
-                            Circle().fill(DS.Palette.success).frame(width: 6, height: 6)
-                            Text(L10n.text("实时点云"))
-                                .font(.caption.weight(.semibold))
-                            Text(controller.livePreviewPointCount.formatted())
-                                .font(.caption.monospacedDigit())
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .background(.black.opacity(0.52), in: Capsule())
-                        .padding(7)
-                        .allowsHitTesting(false)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: landscape ? 20 : 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: landscape ? 20 : 16, style: .continuous).stroke(.white.opacity(0.24), lineWidth: 1))
-                    .padding(.leading, DS.Space.m)
-                    .padding(.bottom, landscape ? 108 : 176)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                livePointCloudCard
+                    .padding(.horizontal, DS.Space.m)
+                    .padding(.bottom, landscape ? 136 : 176)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: landscape ? .bottomLeading : .bottom)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
                     .zIndex(4)
             }
         }
         .sheet(isPresented: $showAdvanced) { scanSettings }
         .sheet(isPresented: $summaryExpanded) { scanDetails }
+        .onAppear {
+            if controller.phase == .scanning, scanStartedAt == nil { scanStartedAt = Date() }
+        }
         .onChange(of: controller.phase) { _, phase in
             showAdvanced = false
             summaryExpanded = false
+            if phase == .scanning, scanStartedAt == nil { scanStartedAt = Date() }
+            if phase == .idle { scanStartedAt = nil }
             if phase == .review { showGestureHint = true }
         }
         .task(id: controller.phase == .review) {
@@ -119,12 +108,12 @@ struct HUDOverlay: View {
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: DS.Space.xs) {
                 closeButton.frame(width: side, alignment: .leading)
-                statusPill.fixedSize()
+                statusHeader.fixedSize()
                 trailingTop.frame(width: side, alignment: .trailing)
             }
             HStack(alignment: .top, spacing: DS.Space.xs) {
                 closeButton
-                statusPill.minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+                statusHeader.minimumScaleFactor(0.7).frame(maxWidth: .infinity)
                 trailingTop
             }
         }
@@ -134,6 +123,24 @@ struct HUDOverlay: View {
         DSStatusPill(text: phaseTitle, symbol: phaseSymbol, tone: phaseTone,
                      pulsing: controller.phase == .scanning && controller.trackingReady, maxLines: 1)
             .allowsHitTesting(false)
+    }
+
+    private var statusHeader: some View {
+        HStack(spacing: 10) {
+            statusPill
+            if controller.phase == .scanning, let scanStartedAt {
+                Text(scanStartedAt, style: .timer)
+                    .font(.caption.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(DS.Palette.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityLabel(L10n.text("扫描耗时"))
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .hudGlass(Capsule())
+        .accessibilityElement(children: .combine)
     }
 
     private var trailingTop: some View {
@@ -218,26 +225,51 @@ struct HUDOverlay: View {
         }
     }
 
-    /// 掃描中的數據：幀數、點數與預估容量。純資訊，不吃手勢。
+    /// Compact rows with a stable label/value grid, matching the reference dashboard.
     private var statsCard: some View {
-        VStack(alignment: .trailing, spacing: 3) {
-            Label(L10n.text("\(controller.keyframeCount) 幀"), systemImage: "camera.viewfinder")
-            Label(L10n.text("\(controller.pointCount / 1000)k 點"), systemImage: "circle.grid.3x3.fill")
-            Label(storageEstimate, systemImage: "internaldrive")
+        VStack(alignment: .leading, spacing: 7) {
+            statsRow(title: L10n.text("帧数"), value: controller.keyframeCount.formatted(),
+                     symbol: "square.stack.3d.up")
+            statsRow(title: L10n.text("点云"), value: "\(controller.pointCount / 1000)k",
+                     symbol: "circle.grid.3x3.fill")
+            statsRow(title: L10n.text("数据"), value: storageEstimate,
+                     symbol: "internaldrive")
             if !controller.hasLiDAR {
-                Label(controller.supportsLiDAR ? L10n.text("LiDAR 已關閉") : L10n.text("無 LiDAR"),
-                      systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(DS.Palette.warning)
+                statsRow(title: controller.supportsLiDAR ? L10n.text("LiDAR 已关闭") : L10n.text("无 LiDAR"),
+                         value: "", symbol: "exclamationmark.triangle",
+                         tint: DS.Palette.warning)
             }
         }
-        .labelStyle(TrailingIconLabelStyle())
         .font(.caption.monospacedDigit())
-        .lineLimit(1)
         .hudText()
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .hudGlass(RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(minWidth: 144, alignment: .leading)
+        .hudGlass(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
+    }
+
+    private func statsRow(title: String, value: String, symbol: String,
+                          tint: Color = DS.Palette.textSecondary) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(tint)
+                .frame(width: 16)
+            Text(title)
+                .foregroundStyle(tint == DS.Palette.textSecondary ? DS.Palette.textSecondary : tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+            Spacer(minLength: 8)
+            if !value.isEmpty {
+                Text(value)
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
     }
 
     private var storageEstimate: String {
@@ -281,6 +313,20 @@ struct HUDOverlay: View {
         let text: String
         let symbol: String
         let tone: DS.Tone
+
+        private var splitMessage: (String, String?) {
+            for separator in ["・", "：", "，", "。"] {
+                if let range = text.range(of: separator) {
+                    let title = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let detail = String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    return (title, detail.isEmpty ? nil : detail)
+                }
+            }
+            return (text, nil)
+        }
+
+        var title: String { splitMessage.0 }
+        var detail: String? { splitMessage.1 }
     }
 
     private var guidance: Guidance? {
@@ -323,27 +369,102 @@ struct HUDOverlay: View {
         if let g = guidance {
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: g.symbol)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(DS.Palette.accent)
-                    .frame(width: 38, height: 38)
-                    .background(DS.Palette.accent.opacity(0.14), in: Circle())
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(g.tone.color)
+                    .frame(width: 40, height: 40)
+                    .background(g.tone.color.opacity(0.14), in: Circle())
                     .accessibilityHidden(true)
-                Text(g.text)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(g.title)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail = g.detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(DS.Palette.textSecondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .frame(maxWidth: landscape ? 560 : DS.Size.panelMaxWidth)
-            .hudGlass(RoundedRectangle(cornerRadius: 22, style: .continuous), tint: DS.Palette.accent)
+            .padding(.vertical, 10)
+            .frame(maxWidth: landscape ? 540 : DS.Size.panelMaxWidth)
+            .hudGlass(RoundedRectangle(cornerRadius: 20, style: .continuous), tint: g.tone.color)
+            .shadow(color: .black.opacity(0.20), radius: 14, y: 5)
             .frame(maxWidth: .infinity, alignment: .center)
             .transition(.move(edge: .top).combined(with: .opacity))
             .allowsHitTesting(false)
         }
+    }
+
+    /// A compact scan-status card: the preview remains useful when geometry is available,
+    /// while a clear empty state explains why the point-cloud pane is currently blank.
+    private var livePointCloudCard: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: landscape ? 6 : 5) {
+                HStack(spacing: 6) {
+                    Circle().fill(DS.Palette.success).frame(width: 6, height: 6)
+                    Text(L10n.text("实时点云"))
+                        .font(.caption.weight(.semibold))
+                    Spacer(minLength: 6)
+                    Text(controller.livePreviewPointCount.formatted())
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(DS.Palette.textSecondary)
+                }
+                if controller.livePreviewPointCount == 0 {
+                    Text(L10n.text("等待点云数据"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Text(L10n.text("缓慢移动手机以生成点云"))
+                        .font(.caption)
+                        .foregroundStyle(DS.Palette.textSecondary)
+                    Text(controller.trackingReady
+                         ? L10n.text("ARKit 跟踪正常，已允许采集")
+                         : controller.sessionState.message)
+                        .font(.caption2)
+                        .foregroundStyle(controller.trackingReady ? DS.Palette.success : DS.Palette.warning)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(L10n.text("点云正在实时更新"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Text(L10n.text("继续缓慢移动，补充新的观察视角"))
+                        .font(.caption)
+                        .foregroundStyle(DS.Palette.textSecondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if controller.livePreviewPointCount > 0 {
+                LivePointCloudMiniPreview(controller: controller)
+                    .frame(width: landscape ? 78 : 58, height: landscape ? 64 : 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(.white.opacity(0.16), lineWidth: 0.8))
+            } else {
+                Image(systemName: "point.3.connected.trianglepath.dotted")
+                    .font(.system(size: landscape ? 32 : 26, weight: .light))
+                    .foregroundStyle(DS.Palette.textSecondary.opacity(0.9))
+                    .frame(width: landscape ? 78 : 58, height: landscape ? 64 : 52)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 11)
+        .frame(maxWidth: landscape ? 232 : DS.Size.panelMaxWidth)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .environment(\.colorScheme, .dark)
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .strokeBorder(.white.opacity(0.18), lineWidth: 0.8))
+        .shadow(color: .black.opacity(0.28), radius: 16, y: 6)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - 掃描中的工具列（只在掃描時出現）
@@ -458,11 +579,11 @@ struct HUDOverlay: View {
         let blur = controller.assessment.blurPixels, cfg = controller.config
         let tint = controller.assessment.blockReason == .motion ? DS.Palette.danger
             : (blur > cfg.maxBlurPixels ? DS.Palette.warning : DS.Palette.success)
-        return HStack(spacing: 8) {
+        return HStack(spacing: 10) {
             Image(systemName: "tortoise.fill").font(.caption2)
             ProgressView(value: Double(min(1.0, blur / cfg.blockBlurPixels)))
                 .tint(tint)
-                .frame(width: 120)
+                .frame(width: landscape ? 178 : 112)
             Image(systemName: "hare.fill").font(.caption2)
         }
         .hudText()
