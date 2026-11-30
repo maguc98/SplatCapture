@@ -709,3 +709,6 @@
 "共 1 筆" = "1 scan";
 "刪除 1 筆掃描？" = "Delete 1 scan?";
 "永久刪除 1 筆掃描" = "Permanently delete 1 scan";
+"迭代" = "Iterations";
+"用時" = "Elapsed";
+"速度" = "Speed";
