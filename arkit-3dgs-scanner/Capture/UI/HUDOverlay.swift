@@ -386,9 +386,9 @@ struct HUDOverlay: View {
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: g.symbol)
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(g.tone.color)
+                    .foregroundStyle(DS.Palette.accent)
                     .frame(width: 40, height: 40)
-                    .background(g.tone.color.opacity(0.14), in: Circle())
+                    .background(DS.Palette.accent.opacity(0.14), in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(g.title)
@@ -410,7 +410,7 @@ struct HUDOverlay: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: landscape ? 540 : DS.Size.panelMaxWidth)
-            .hudGlass(RoundedRectangle(cornerRadius: 20, style: .continuous), tint: g.tone.color)
+            .hudGlass(RoundedRectangle(cornerRadius: 20, style: .continuous), tint: DS.Palette.accent)
             .shadow(color: .black.opacity(0.20), radius: 14, y: 5)
             .frame(maxWidth: .infinity, alignment: .center)
             .transition(.move(edge: .top).combined(with: .opacity))
