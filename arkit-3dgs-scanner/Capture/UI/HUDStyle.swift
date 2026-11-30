@@ -28,9 +28,24 @@ extension View {
             shape
                 .fill(.ultraThinMaterial)
                 .environment(\.colorScheme, .dark)
-                .overlay(shape.fill(tint?.opacity(0.30) ?? .clear))
-                .overlay(shape.stroke((tint ?? .white).opacity(tint == nil ? 0.14 : 0.45),
-                                      lineWidth: 0.5))
+                .overlay {
+                    shape.fill(
+                        LinearGradient(
+                            colors: [
+                                DS.Palette.surfaceHigh.opacity(0.94),
+                                DS.Palette.surface.opacity(0.91)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                }
+                .overlay {
+                    shape.stroke(
+                        tint?.opacity(0.42) ?? DS.Palette.strokeStrong,
+                        lineWidth: 0.8
+                    )
+                }
         }
     }
 
@@ -39,7 +54,7 @@ extension View {
     /// 陰影是必要的：疊在相機畫面上，純白字在亮處會糊掉 ——
     /// 而用加粗字重去換可讀性就會失去官方那種輕盈感。用陰影換，字才能維持細。
     func hudText() -> some View {
-        foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+        foregroundStyle(DS.Palette.textPrimary)
+            .shadow(color: .black.opacity(0.52), radius: 4, y: 1)
     }
 }
