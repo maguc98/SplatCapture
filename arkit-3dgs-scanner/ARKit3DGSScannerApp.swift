@@ -66,8 +66,9 @@ struct ARKit3DGSScannerApp: App {
 /// UI-only inspection without starting an AR session or writing scan files.
 private struct CaptureControlsPreview: View {
     @StateObject private var controller = CaptureController()
+    @State private var previewRatio: CapturePreviewRatio = .portrait34
     var body: some View {
-        HUDOverlay(controller: controller)
+        HUDOverlay(controller: controller, selectedPreviewRatio: $previewRatio)
             .background(Color.black)
             .preferredColorScheme(.dark)
     }
@@ -76,8 +77,9 @@ private struct CaptureControlsPreview: View {
 /// UI-only inspection of the scanning HUD in its busiest state.
 private struct ScanningPreview: View {
     @StateObject private var controller = CaptureController()
+    @State private var previewRatio: CapturePreviewRatio = .portrait34
     var body: some View {
-        HUDOverlay(controller: controller)
+        HUDOverlay(controller: controller, selectedPreviewRatio: $previewRatio)
             .background(LinearGradient(colors: [Color(white: 0.35), Color(white: 0.12)], startPoint: .top, endPoint: .bottom))
             .onAppear { controller.previewScanningState() }
     }
@@ -87,6 +89,7 @@ private struct ScanningPreview: View {
 private struct ReviewPanelPreview: View {
     @StateObject private var controller = CaptureController()
     @State private var reset = 0
+    @State private var previewRatio: CapturePreviewRatio = .portrait34
     var body: some View {
         ZStack {
             if !controller.reviewPoints.isEmpty {
@@ -94,7 +97,8 @@ private struct ReviewPanelPreview: View {
                                      resetCameraToken: reset)
                     .ignoresSafeArea()
             }
-            HUDOverlay(controller: controller, onResetView: { reset += 1 }, onTrain: { _ in })
+            HUDOverlay(controller: controller, selectedPreviewRatio: $previewRatio,
+                       onResetView: { reset += 1 }, onTrain: { _ in })
         }
         .background(Color.black)
         .onAppear { controller.previewReviewState() }
