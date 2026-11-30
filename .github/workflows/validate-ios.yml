@@ -1,0 +1,41 @@
+name: iOS validation
+
+on:
+  push:
+    branches:
+      - "Enhance/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Validate project and localization
+        run: |
+          python3 tools/check_project.py
+          bash tools/test_localization.sh
+
+      # Keep these builds sequential: they share Xcode's build database.
+      - name: Build unsigned iPhone target
+        run: |
+          xcodebuild -project arkit-3dgs-scanner.xcodeproj \
+            -scheme arkit-3dgs-scanner \
+            -sdk iphoneos -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Build unsigned Simulator target
+        run: |
+          xcodebuild -project arkit-3dgs-scanner.xcodeproj \
+            -scheme arkit-3dgs-scanner \
+            -sdk iphonesimulator -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO build
