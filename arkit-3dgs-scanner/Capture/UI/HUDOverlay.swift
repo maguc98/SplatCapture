@@ -235,7 +235,7 @@ struct HUDOverlay: View {
             statsRow(title: L10n.text("数据"), value: storageEstimate,
                      symbol: "internaldrive")
             if !controller.hasLiDAR {
-                statsRow(title: controller.supportsLiDAR ? L10n.text("LiDAR 已关闭") : L10n.text("无 LiDAR"),
+                statsRow(title: controller.supportsLiDAR ? L10n.text("LiDAR 已關閉") : L10n.text("無 LiDAR"),
                          value: "", symbol: "exclamationmark.triangle",
                          tint: DS.Palette.warning)
             }
