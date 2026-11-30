@@ -39,3 +39,41 @@ jobs:
             -scheme arkit-3dgs-scanner \
             -sdk iphonesimulator -configuration Debug \
             CODE_SIGNING_ALLOWED=NO build
+
+      - name: Build unsigned iPhone Release app
+        run: |
+          set -euo pipefail
+          xcodebuild -project arkit-3dgs-scanner.xcodeproj \
+            -scheme arkit-3dgs-scanner \
+            -sdk iphoneos -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData-Release" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package and verify unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/DerivedData-Release/Build/Products/Release-iphoneos/arkit-3dgs-scanner.app"
+          IPA_DIR="$RUNNER_TEMP/ipa"
+          IPA_PATH="$RUNNER_TEMP/arkit-3dgs-scanner-unsigned.ipa"
+
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/Info.plist"
+          mkdir -p "$IPA_DIR/Payload"
+          /usr/bin/ditto "$APP_PATH" "$IPA_DIR/Payload/arkit-3dgs-scanner.app"
+          (cd "$IPA_DIR" && /usr/bin/zip -qry "$IPA_PATH" Payload)
+          /usr/bin/unzip -tq "$IPA_PATH"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$IPA_DIR/Payload/arkit-3dgs-scanner.app/Info.plist"
+          shasum -a 256 "$IPA_PATH" | tee "$RUNNER_TEMP/arkit-3dgs-scanner-unsigned.ipa.sha256"
+          echo "Unsigned IPA created: $IPA_PATH"
+          ls -lh "$IPA_PATH"
+
+      - name: Upload unsigned iPhone IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SplatCapture-unsigned-iPhone-IPA
+          path: |
+            ${{ runner.temp }}/arkit-3dgs-scanner-unsigned.ipa
+            ${{ runner.temp }}/arkit-3dgs-scanner-unsigned.ipa.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
