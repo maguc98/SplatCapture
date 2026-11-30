@@ -715,3 +715,12 @@
 "尚未采集到任何影像，扫描未完成。请检查相机追踪状态后重试。" = "No images have been captured, so the scan is incomplete. Check camera tracking and try again.";
 "实时点云" = "Live point cloud";
 "取景比例 %@" = "Viewfinder aspect ratio %@";
+"帧数" = "Frames";
+"点云" = "Points";
+"数据" = "Data";
+"等待点云数据" = "Waiting for point-cloud data";
+"缓慢移动手机以生成点云" = "Move the phone slowly to build the point cloud";
+"ARKit 跟踪正常，已允许采集" = "ARKit tracking is normal; capture is enabled";
+"点云正在实时更新" = "Point cloud updating live";
+"继续缓慢移动，补充新的观察视角" = "Keep moving slowly to add new viewpoints";
+"扫描耗时" = "Scan duration";
