@@ -22,24 +22,45 @@ struct SceneMeasurementView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.m) {
+                VStack(alignment: .leading, spacing: DS.Space.l) {
                     VStack(alignment: .leading, spacing: DS.Space.s) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("SPATIAL METRICS")
+                                .font(.caption2.weight(.black))
+                                .tracking(1.4)
+                                .foregroundStyle(DS.Palette.accent)
+                            Text(L10n.text("空間尺度與驗證"))
+                                .font(.title2.weight(.bold))
+                                .foregroundStyle(DS.Palette.textPrimary)
+                        }
                         ReviewPointCloudView(points: preview.points, trajectory: [], measurementPoints: selected)
-                            .frame(height: 260)
-                            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+                            .frame(height: 290)
+                            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous)
+                                .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
                             .accessibilityLabel(L10n.text("尺度量測點雲，點選兩個可見表面位置"))
                         Text(L10n.text("開啟全螢幕選點，可放大表面，分別確認起點與終點。"))
                             .font(.subheadline).foregroundStyle(DS.Palette.textSecondary)
-                        HStack(alignment: .firstTextBaseline) {
-                            if let rawDistance {
-                                Text(String(format: L10n.text("距離 %.3f m"), rawDistance * (scale?.metersPerSourceUnit ?? 1)))
-                                    .font(.title2.weight(.semibold).monospacedDigit())
-                            } else {
-                                Text(L10n.text("已選取 \(selected.count) / 2 點")).font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(alignment: .center) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(rawDistance != nil ? L10n.text("測量距離") : L10n.text("端點選取"))
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(DS.Palette.textTertiary)
+                                if let rawDistance {
+                                    Text(String(format: L10n.text("距離 %.3f m"), rawDistance * (scale?.metersPerSourceUnit ?? 1)))
+                                        .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
+                                        .foregroundStyle(DS.Palette.accent)
+                                } else {
+                                    Text(L10n.text("已選取 \(selected.count) / 2 點"))
+                                        .font(.title3.weight(.bold))
+                                        .foregroundStyle(DS.Palette.textPrimary)
+                                }
                             }
                             Spacer()
                             Button(L10n.text("重新選點")) { selected = [] }
                                 .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(DS.Palette.accent)
                                 .disabled(selected.isEmpty)
                         }
                         Button { showPointPicker = true } label: {
@@ -48,7 +69,7 @@ struct SceneMeasurementView: View {
                         .buttonStyle(DSPrimaryButtonStyle())
                         .disabled(working)
                     }
-                    .dsCard()
+                    .dsCard(radius: DS.Radius.xl)
 
                     VStack(alignment: .leading, spacing: DS.Space.s) {
                         if let scale {
@@ -65,7 +86,9 @@ struct SceneMeasurementView: View {
                             .keyboardType(.decimalPad)
                             .focused($enteringLength)
                             .padding(.horizontal, DS.Space.s).frame(minHeight: DS.Size.control)
-                            .background(DS.Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous))
+                            .background(DS.Palette.surfaceHigh, in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous)
+                                .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
                         HStack(spacing: DS.Space.xs) {
                             Button(L10n.text("設為尺度校正")) { saveReference(calibration: true) }
                                 .buttonStyle(DSSecondaryButtonStyle(fill: true, tint: DS.Palette.accent))
