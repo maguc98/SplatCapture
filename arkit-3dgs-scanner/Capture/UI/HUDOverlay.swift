@@ -46,28 +46,38 @@ struct HUDOverlay: View {
                     .padding(.horizontal, DS.Space.m)
                     .padding(.top, DS.Space.xs)
                 Spacer(minLength: 0)
-                bottomCluster
+                if !landscape || (controller.phase != .idle && controller.phase != .scanning) {
+                    bottomCluster
+                }
+            }
+
+            // 横屏快门独立靠右，不再叠在一个空的底部大面板上。
+            if landscape && (controller.phase == .idle || controller.phase == .scanning) {
+                captureColumn
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, DS.Space.m)
+                    .padding(.bottom, DS.Space.m)
+                    .zIndex(3)
             }
 
             if controller.phase == .scanning {
                 toolRail
-                    .padding(DS.Space.s)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity,
-                           alignment: landscape ? .leading : .trailing)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(.leading, DS.Space.m)
+                    .padding(.top, landscape ? 126 : 252)
                     .zIndex(4)
 
                 livePointCloudCard
-                    .padding(.horizontal, DS.Space.m)
-                    .padding(.bottom, landscape ? 26 : 158)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity,
-                           alignment: landscape ? .bottomLeading : .bottom)
-                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .padding(.leading, DS.Space.m)
+                    .padding(.bottom, landscape ? 24 : 188)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     .zIndex(3)
             }
 
             guidanceBanner
-                .padding(.horizontal, DS.Space.m)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, landscape ? 126 : 252)
                 .zIndex(5)
         }
         .sheet(isPresented: $showAdvanced) { scanSettings }
@@ -360,88 +370,83 @@ struct HUDOverlay: View {
     @ViewBuilder
     private var guidanceBanner: some View {
         if let g = guidance {
-            HStack(alignment: .center, spacing: DS.Space.s) {
+            HStack(spacing: 8) {
                 Image(systemName: g.symbol)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(g.tone.color)
-                    .frame(width: 42, height: 42)
-                    .background(g.tone.color.opacity(0.13),
-                                in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                VStack(alignment: .leading, spacing: 4) {
+                    .frame(width: 28, height: 28)
+                    .background(g.tone.color.opacity(0.13), in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
                     Text(g.title)
-                        .font(.subheadline.weight(.bold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(DS.Palette.textPrimary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                     if let detail = g.detail {
                         Text(detail)
-                            .font(.caption)
+                            .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(DS.Palette.textSecondary)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
                 }
                 Spacer(minLength: 0)
             }
-            .padding(DS.Space.s)
-            .frame(maxWidth: 480)
-            .background(DS.Palette.surfaceHigh.opacity(0.96),
-                        in: RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous)
-                .strokeBorder(g.tone.color.opacity(0.34), lineWidth: 0.9))
-            .shadow(color: .black.opacity(0.26), radius: 18, y: 8)
-            .transition(.move(edge: .top).combined(with: .opacity))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: landscape ? 360 : 320, alignment: .leading)
+            .background(DS.Palette.surfaceHigh.opacity(0.91),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(g.tone.color.opacity(0.30), lineWidth: 0.8))
+            .shadow(color: .black.opacity(0.20), radius: 10, y: 4)
+            .transition(.opacity.combined(with: .move(edge: .top)))
             .allowsHitTesting(false)
         }
     }
 
     private var livePointCloudCard: some View {
-        HStack(spacing: DS.Space.s) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
                     Circle().fill(DS.Palette.success).frame(width: 6, height: 6)
                     Text(L10n.text("實時點雲"))
-                        .font(.caption.weight(.bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(DS.Palette.textSecondary)
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 2)
                     Text(controller.livePreviewPointCount.formatted())
-                        .font(.caption.monospacedDigit().weight(.bold))
+                        .font(.caption2.monospacedDigit().weight(.bold))
                         .foregroundStyle(DS.Palette.textPrimary)
                 }
                 Text(controller.livePreviewPointCount == 0
                      ? L10n.text("等待點雲資料")
                      : L10n.text("點雲正在即時更新"))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(DS.Palette.textPrimary)
-                Text(controller.livePreviewPointCount == 0
-                     ? L10n.text("緩慢移動手機以生成點雲")
-                     : L10n.text("繼續緩慢移動，補充新的觀察視角"))
-                    .font(.caption2)
-                    .foregroundStyle(DS.Palette.textSecondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
                 Text(controller.trackingReady
                      ? L10n.text("ARKit 跟踪正常，已允许采集")
                      : controller.sessionState.message)
                     .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(controller.trackingReady ? DS.Palette.success : DS.Palette.warning)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             LivePointCloudMiniPreview(controller: controller)
-                .frame(width: landscape ? 72 : 56, height: landscape ? 64 : 50)
-                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous)
+                .frame(width: 42, height: 42)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.7))
         }
-        .padding(DS.Space.s)
-        .frame(maxWidth: landscape ? 256 : 340)
-        .background(DS.Palette.surfaceHigh.opacity(0.94),
-                    in: RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous)
-            .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
-        .shadow(color: .black.opacity(0.26), radius: 16, y: 8)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 8)
+        .frame(maxWidth: landscape ? 220 : 226)
+        .background(DS.Palette.surfaceHigh.opacity(0.91),
+                    in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous)
+            .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.75))
+        .shadow(color: .black.opacity(0.20), radius: 10, y: 5)
         .accessibilityElement(children: .combine)
     }
 
@@ -450,24 +455,21 @@ struct HUDOverlay: View {
     private var toolRail: some View {
         Group {
             if landscape {
-                VStack(spacing: DS.Space.s) { toolActions }
-                    .padding(7)
-                    .background(DS.Palette.canvas.opacity(0.76),
-                                in: RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous)
+                VStack(spacing: 6) { toolActions }
+                    .padding(6)
+                    .background(DS.Palette.canvas.opacity(0.72),
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
-                    .dsFloatingPanel(radius: DS.Radius.l)
+                    .dsFloatingPanel(radius: 16)
             } else {
-                HStack(spacing: DS.Space.s) { toolActions }
-                    .padding(7)
-                    .background(DS.Palette.canvas.opacity(0.76), in: Capsule())
+                HStack(spacing: 6) { toolActions }
+                    .padding(6)
+                    .background(DS.Palette.canvas.opacity(0.72), in: Capsule())
                     .overlay(Capsule().strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
-                    .dsFloatingPanel(radius: 28)
+                    .dsFloatingPanel(radius: 24)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity,
-               alignment: landscape ? .leading : .trailing)
-        .padding(DS.Space.m)
         .transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
 
@@ -500,47 +502,41 @@ struct HUDOverlay: View {
     // MARK: - 下方：情境提示 ＋ 依階段的控制
 
     private var bottomCluster: some View {
-        VStack(spacing: DS.Space.s) {
+        VStack(spacing: 8) {
             contextualIndicators
             switch controller.phase {
             case .idle, .scanning:
-                if landscape { EmptyView() } else { captureControls }
+                captureControls
             case .processing:
                 processingIndicator
             case .review, .exporting, .done:
                 reviewPanel
             }
         }
-        .frame(maxWidth: landscape ? 420 : DS.Size.panelMaxWidth)
-        .padding(DS.Space.s)
-        .background(DS.Palette.canvas.opacity(0.68),
-                    in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
-            .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
-        .dsFloatingPanel(radius: DS.Radius.xl)
+        .frame(maxWidth: landscape ? 420 : 370)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(DS.Palette.canvas.opacity(0.46),
+                    in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .strokeBorder(DS.Palette.strokeStrong.opacity(0.85), lineWidth: 0.75))
+        .dsFloatingPanel(radius: 22)
         .padding(.horizontal, DS.Space.m)
         .padding(.bottom, DS.Space.s)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: landscape ? .bottomTrailing : .bottom)
-        .overlay(alignment: .trailing) {
-            if landscape, controller.phase == .idle || controller.phase == .scanning {
-                captureColumn.padding(.trailing, DS.Space.m)
-            }
-        }
     }
 
     @ViewBuilder
     private var contextualIndicators: some View {
         fusionLegend
         if showsMotionMeter { motionMeter }
-        if let text = statusHint {
+        if let text = statusHint, controller.phase != .scanning {
             Text(text)
-                .font(.footnote)
+                .font(.caption2)
                 .hudText()
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 14).padding(.vertical, 8)
+                .lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 6)
                 .hudGlass(Capsule())
                 .transition(.opacity)
-                // 純提示，不該吃手勢：檢視階段底下是可旋轉的 3D 點雲。
                 .allowsHitTesting(false)
         }
     }
@@ -708,23 +704,28 @@ struct HUDOverlay: View {
     }
 
     private var captureControls: some View {
-        VStack(spacing: DS.Space.s) {
+        VStack(spacing: 7) {
             if controller.phase == .idle { sessionRecoveryControls }
-            previewRatioPicker
-            HStack(alignment: .center) {
-                HStack(spacing: 0) { leadingCaptureSlot }.frame(maxWidth: .infinity)
-                shutterButton
-                HStack(spacing: 0) { trailingCaptureSlot }.frame(maxWidth: .infinity)
+            HStack(spacing: 10) {
+                if controller.phase == .idle { settingsButton }
+                previewRatioPicker
+                Spacer(minLength: 2)
+                if controller.phase == .scanning { coverageLabel }
+                VStack(spacing: 3) {
+                    shutterButton
+                    Text(controller.phase == .scanning ? L10n.text("結束掃描") : L10n.text("開始掃描"))
+                        .font(.caption2.weight(.semibold))
+                        .hudText()
+                        .lineLimit(1)
+                }
             }
-            Text(controller.phase == .scanning ? L10n.text("結束掃描") : L10n.text("開始掃描"))
-                .font(.subheadline.weight(.semibold))
-                .hudText()
+            .frame(maxWidth: .infinity, alignment: .center)
         }
     }
 
     /// 橫向：快門直立在右側，像系統相機。
     private var captureColumn: some View {
-        VStack(spacing: DS.Space.m) {
+        VStack(spacing: 9) {
             if controller.phase == .idle { settingsButton }
             previewRatioPicker
             shutterButton
@@ -733,6 +734,12 @@ struct HUDOverlay: View {
                 .hudText()
             if controller.phase == .idle { sessionRecoveryControls } else { coverageLabel }
         }
+        .padding(10)
+        .background(DS.Palette.canvas.opacity(0.42),
+                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .strokeBorder(DS.Palette.strokeStrong.opacity(0.8), lineWidth: 0.75))
+        .dsFloatingPanel(radius: 20)
     }
 
     @ViewBuilder
@@ -801,12 +808,12 @@ struct HUDOverlay: View {
                 if controller.phase == .scanning {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(DS.Palette.record)
-                        .frame(width: 30, height: 30)
+                        .frame(width: 24, height: 24)
                 } else {
-                    Circle().fill(DS.Palette.record).frame(width: 62, height: 62)
+                    Circle().fill(DS.Palette.record).frame(width: 48, height: 48)
                 }
             }
-            .frame(width: DS.Size.shutter, height: DS.Size.shutter)
+            .frame(width: 84, height: 84)
             .contentShape(Circle())
             .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
         }
