@@ -27,7 +27,7 @@ struct CaptureView: View {
             let previewSize = framedSize(in: geometry.size, aspectRatio: previewRatio.value)
 
             ZStack {
-                Color.black.ignoresSafeArea()
+                DS.Palette.canvas.ignoresSafeArea()
 
                 if showReview {
                     ReviewPointCloudView(points: controller.reviewPoints,
@@ -39,10 +39,10 @@ struct CaptureView: View {
                     ARViewContainer(controller: controller,
                                   isActive: controller.phase == .idle || controller.phase == .scanning)
                         .frame(width: previewSize.width, height: previewSize.height)
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .strokeBorder(.white.opacity(0.16), lineWidth: 1)
+                            RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
+                                .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.9)
                                 .allowsHitTesting(false)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
