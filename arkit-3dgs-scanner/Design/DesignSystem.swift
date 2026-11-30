@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright 2026 Kuo Feng-Yuan (KuoFengYuan). See LICENSE and NOTICE.
 //
-//  DesignSystem.swift
-//  ARKit 3DGS Scanner — shared visual language
-//
-//  One set of tokens and components for every screen. The app is dark and 3D-first:
-//  the camera feed or the point cloud fills the screen, and controls float above it on
-//  dark glass. Keeping styles here stops the library, capture HUD and viewers drifting apart.
-//
+// Spatial Studio design system.
+// Visual components only: no data, navigation, capture or training behavior lives here.
 
 import SwiftUI
 
@@ -17,49 +12,47 @@ nonisolated enum DS {
         static let xs: CGFloat = 8
         static let s: CGFloat = 12
         static let m: CGFloat = 16
-        static let l: CGFloat = 20
-        static let xl: CGFloat = 24
-        static let xxl: CGFloat = 32
+        static let l: CGFloat = 22
+        static let xl: CGFloat = 28
+        static let xxl: CGFloat = 36
     }
 
     enum Radius {
         static let s: CGFloat = 12
-        static let m: CGFloat = 16
-        static let l: CGFloat = 22
-        static let xl: CGFloat = 28
+        static let m: CGFloat = 18
+        static let l: CGFloat = 24
+        static let xl: CGFloat = 30
     }
 
     enum Size {
-        /// Minimum touch target.
-        static let control: CGFloat = 44
-        static let primaryHeight: CGFloat = 52
-        static let shutter: CGFloat = 78
-        /// Floating panels and forms stay readable on iPad and in landscape.
-        static let panelMaxWidth: CGFloat = 560
+        static let control: CGFloat = 48
+        static let primaryHeight: CGFloat = 56
+        static let shutter: CGFloat = 86
+        static let panelMaxWidth: CGFloat = 600
     }
 
     enum Palette {
-        static let canvas = Color(red: 0.039, green: 0.043, blue: 0.051)
-        static let surface = Color.white.opacity(0.06)
-        static let surfaceRaised = Color.white.opacity(0.10)
-        /// Opaque fill for disabled prominent controls, so content behind never shows through.
-        static let disabledFill = Color(red: 0.15, green: 0.16, blue: 0.18)
-        static let stroke = Color.white.opacity(0.10)
-        static let textPrimary = Color.white
-        static let textSecondary = Color.white.opacity(0.64)
-        static let textTertiary = Color.white.opacity(0.40)
-        /// Spatial cyan, also used by the processing screen and the asset catalog accent.
-        static let accent = Color(red: 0.26, green: 0.91, blue: 0.94)
-        /// Text and icons on accent fills (the accent is light, so white would lack contrast).
-        static let onAccent = Color(red: 0.02, green: 0.10, blue: 0.12)
-        static let record = Color(red: 1.00, green: 0.27, blue: 0.23)
-        static let success = Color(red: 0.27, green: 0.85, blue: 0.55)
-        static let warning = Color(red: 1.00, green: 0.72, blue: 0.25)
-        static let danger = Color(red: 1.00, green: 0.38, blue: 0.36)
-        static let info = Color(red: 0.45, green: 0.66, blue: 1.00)
+        // Obsidian canvas with restrained spatial-cyan and periwinkle accents.
+        static let canvas = Color(red: 0.025, green: 0.039, blue: 0.063)
+        static let surface = Color(red: 0.055, green: 0.078, blue: 0.118)
+        static let surfaceRaised = Color(red: 0.082, green: 0.114, blue: 0.165)
+        static let surfaceHigh = Color(red: 0.105, green: 0.145, blue: 0.204)
+        static let disabledFill = Color(red: 0.13, green: 0.17, blue: 0.22)
+        static let stroke = Color.white.opacity(0.105)
+        static let strokeStrong = Color.white.opacity(0.17)
+        static let textPrimary = Color(red: 0.94, green: 0.97, blue: 1.0)
+        static let textSecondary = Color(red: 0.66, green: 0.72, blue: 0.81)
+        static let textTertiary = Color(red: 0.43, green: 0.50, blue: 0.61)
+        static let accent = Color(red: 0.32, green: 0.88, blue: 0.94)
+        static let onAccent = Color(red: 0.018, green: 0.09, blue: 0.13)
+        static let accentAlt = Color(red: 0.60, green: 0.57, blue: 1.0)
+        static let record = Color(red: 1.0, green: 0.29, blue: 0.31)
+        static let success = Color(red: 0.34, green: 0.88, blue: 0.67)
+        static let warning = Color(red: 1.0, green: 0.72, blue: 0.31)
+        static let danger = Color(red: 1.0, green: 0.39, blue: 0.42)
+        static let info = Color(red: 0.43, green: 0.68, blue: 1.0)
     }
 
-    /// Semantic tone for status pills, banners and badges.
     enum Tone {
         case neutral, accent, success, warning, danger, info
         var color: Color {
@@ -74,35 +67,79 @@ nonisolated enum DS {
         }
     }
 
-    static let springy = Animation.spring(response: 0.32, dampingFraction: 0.82)
+    static let springy = Animation.spring(response: 0.34, dampingFraction: 0.84)
 }
 
-// MARK: - Surfaces
+// MARK: - App surfaces
 
 extension View {
-    /// Opaque-looking card on the app canvas (lists, sheets, empty states).
+    /// Elevated surface used for information groups and settings sections.
     func dsCard(radius: CGFloat = DS.Radius.l, padding: CGFloat = DS.Space.m) -> some View {
-        self.padding(padding)
-            .background(DS.Palette.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(DS.Palette.stroke, lineWidth: 0.5))
+        self
+            .padding(padding)
+            .background {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [DS.Palette.surfaceRaised, DS.Palette.surface],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(colors: [DS.Palette.strokeStrong, DS.Palette.stroke],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 0.8
+                    )
+            }
+            .shadow(color: .black.opacity(0.17), radius: 16, y: 7)
     }
 
-    /// Floating panel over the camera or the 3D scene.
+    /// Floating control surface for immersive viewers and bottom action docks.
     func dsFloatingPanel(radius: CGFloat = DS.Radius.xl) -> some View {
-        self.hudGlass(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+        self
+            .background {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .environment(\.colorScheme, .dark)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .fill(DS.Palette.surface.opacity(0.76))
+                    }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8)
+            }
+            .shadow(color: .black.opacity(0.32), radius: 22, y: 10)
     }
 
-    /// App-wide dark canvas behind scrolling content.
+    /// App-wide layered canvas.
     func dsCanvas() -> some View {
-        background(DS.Palette.canvas.ignoresSafeArea())
+        background {
+            ZStack {
+                DS.Palette.canvas
+                LinearGradient(
+                    colors: [DS.Palette.accent.opacity(0.075), .clear, DS.Palette.accentAlt.opacity(0.045)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                )
+                RadialGradient(colors: [DS.Palette.accent.opacity(0.07), .clear],
+                               center: .topTrailing, startRadius: 8, endRadius: 420)
+            }
+            .ignoresSafeArea()
+        }
+    }
+
+    func dsSectionEyebrow() -> some View {
+        font(.caption.weight(.bold))
+            .tracking(1.4)
+            .textCase(.uppercase)
+            .foregroundStyle(DS.Palette.textTertiary)
     }
 }
 
 // MARK: - Buttons
 
-/// The one prominent action on a screen: accent capsule with pressed, hover, loading and
-/// disabled states.
 struct DSPrimaryButtonStyle: ButtonStyle {
     var fill = true
     var isLoading = false
@@ -114,23 +151,36 @@ struct DSPrimaryButtonStyle: ButtonStyle {
             if isLoading { ProgressView().tint(DS.Palette.onAccent).controlSize(.small) }
             configuration.label.labelStyle(.titleAndIcon)
         }
-        .font(.headline)
+        .font(.headline.weight(.semibold))
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .foregroundStyle(isEnabled || isLoading ? DS.Palette.onAccent : DS.Palette.textTertiary)
         .padding(.horizontal, DS.Space.xl)
         .frame(minHeight: DS.Size.primaryHeight)
         .frame(maxWidth: fill ? .infinity : nil)
-        .background(Capsule().fill(isEnabled || isLoading ? tint : DS.Palette.disabledFill))
-        .contentShape(Capsule())
-        .scaleEffect(configuration.isPressed ? 0.97 : 1)
-        .brightness(configuration.isPressed ? -0.08 : 0)
+        .background {
+            RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [tint, tint.opacity(0.78)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    )
+                )
+                .opacity(isEnabled || isLoading ? 1 : 0.28)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous)
+                .strokeBorder(.white.opacity(configuration.isPressed ? 0.32 : 0.18), lineWidth: 0.8)
+        }
+        .shadow(color: tint.opacity(configuration.isPressed ? 0.12 : 0.20), radius: 14, y: 6)
+        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+        .scaleEffect(configuration.isPressed ? 0.975 : 1)
+        .brightness(configuration.isPressed ? -0.05 : 0)
         .animation(DS.springy, value: configuration.isPressed)
         .hoverEffect(.lift)
     }
 }
 
-/// Secondary actions: dark glass capsule, quieter than the primary action.
 struct DSSecondaryButtonStyle: ButtonStyle {
     var fill = false
     var tint: Color = DS.Palette.textPrimary
@@ -142,37 +192,42 @@ struct DSSecondaryButtonStyle: ButtonStyle {
             .font(.subheadline.weight(.semibold))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
-            .foregroundStyle(tint.opacity(isEnabled ? 1 : 0.4))
+            .foregroundStyle(tint.opacity(isEnabled ? 1 : 0.38))
             .padding(.horizontal, DS.Space.m)
             .frame(minHeight: DS.Size.control)
             .frame(maxWidth: fill ? .infinity : nil)
-            .hudGlass(Capsule())
-            .contentShape(Capsule())
-            .opacity(configuration.isPressed ? 0.75 : 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .background(DS.Palette.surfaceRaised.opacity(0.88),
+                        in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous)
+                .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+            .opacity(configuration.isPressed ? 0.78 : 1)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(DS.springy, value: configuration.isPressed)
             .hoverEffect(.highlight)
     }
 }
 
-/// Round glass icon button. `isSelected` shows toggles that are on.
 struct DSIconButtonStyle: ButtonStyle {
     var isSelected = false
     var tint: Color = DS.Palette.accent
     var size: CGFloat = DS.Size.control
-    /// Icon colour while not selected (e.g. danger for destructive actions).
     var foreground: Color = DS.Palette.textPrimary
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .labelStyle(.iconOnly)
-            .font(.system(size: size * 0.38, weight: .semibold))
+            .font(.system(size: size * 0.36, weight: .semibold))
             .foregroundStyle(isSelected ? tint : foreground)
             .frame(width: size, height: size)
-            .hudGlass(Circle(), tint: isSelected ? tint : nil)
+            .background {
+                Circle().fill(DS.Palette.surfaceRaised.opacity(0.92))
+            }
+            .overlay(Circle().strokeBorder(isSelected ? tint.opacity(0.52) : DS.Palette.strokeStrong, lineWidth: 0.8))
+            .shadow(color: .black.opacity(0.18), radius: 9, y: 4)
             .contentShape(Circle())
-            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.35)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.72 : 1) : 0.34)
             .scaleEffect(configuration.isPressed ? 0.92 : 1)
             .animation(DS.springy, value: configuration.isPressed)
             .animation(DS.springy, value: isSelected)
@@ -180,44 +235,43 @@ struct DSIconButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - Status
+// MARK: - Status and metrics
 
-/// Compact status capsule: tinted icon, short text, optional pulsing recording dot.
 struct DSStatusPill: View {
     let text: String
     var symbol: String? = nil
     var tone: DS.Tone = .neutral
     var pulsing = false
-    /// Lines the text may take (nil: two, or four with large text).
     var maxLines: Int? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var pulse = false
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 8) {
             if pulsing {
-                Circle().fill(DS.Palette.record).frame(width: 8, height: 8)
-                    .opacity(pulse ? 0.35 : 1)
+                Circle().fill(DS.Palette.record).frame(width: 7, height: 7)
+                    .opacity(pulse ? 0.32 : 1)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.8).repeatForever(), value: pulse)
                     .onAppear { pulse = true }
             } else if let symbol {
-                Image(systemName: symbol).font(.footnote.weight(.semibold))
-                    .foregroundStyle(tone == .neutral ? DS.Palette.textPrimary : tone.color)
+                Image(systemName: symbol).font(.footnote.weight(.semibold)).foregroundStyle(tone.color)
             }
-            // Two lines at the default size; more with large text, so notices are not cut off.
-            Text(text).font(.subheadline.weight(.semibold)).lineLimit(maxLines ?? (typeSize >= .xLarge ? 4 : 2))
+            Text(text)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(maxLines ?? (typeSize >= .xLarge ? 4 : 2))
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .hudText()
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 14).padding(.vertical, 9)
-        .hudGlass(Capsule(), tint: tone == .neutral || tone == .accent ? nil : tone.color)
+        .foregroundStyle(DS.Palette.textPrimary)
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(DS.Palette.surfaceRaised.opacity(0.92), in: Capsule())
+        .overlay(Capsule().strokeBorder(tone.color.opacity(0.25), lineWidth: 0.8))
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Icon + value pair for compact statistics rows.
 struct DSMetric: View {
     let value: String
     let symbol: String
@@ -225,19 +279,20 @@ struct DSMetric: View {
 
     var body: some View {
         Label {
-            Text(value).font(.caption.weight(.medium).monospacedDigit())
+            Text(value).font(.caption.weight(.semibold).monospacedDigit())
         } icon: {
-            Image(systemName: symbol).font(.caption2.weight(.semibold))
-                .foregroundStyle(tone == .neutral ? DS.Palette.textSecondary : tone.color)
+            Image(systemName: symbol).font(.caption.weight(.semibold)).foregroundStyle(tone.color)
         }
-        .foregroundStyle(tone == .neutral ? DS.Palette.textPrimary : tone.color)
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(DS.Palette.surfaceRaised, in: Capsule())
+        .foregroundStyle(DS.Palette.textPrimary)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(DS.Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous)
+            .strokeBorder(DS.Palette.stroke, lineWidth: 0.7))
         .lineLimit(1)
     }
 }
 
-/// Circular determinate progress.
 struct DSProgressRing: View {
     let progress: Double
     var lineWidth: CGFloat = 4
@@ -245,7 +300,7 @@ struct DSProgressRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Color.white.opacity(0.14), lineWidth: lineWidth)
+            Circle().stroke(Color.white.opacity(0.12), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: progress.isFinite ? min(1, max(0, progress)) : 0)
                 .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
@@ -255,7 +310,6 @@ struct DSProgressRing: View {
     }
 }
 
-/// Linear determinate progress.
 struct DSProgressBar: View {
     let progress: Double
     var height: CGFloat = 6
@@ -264,8 +318,9 @@ struct DSProgressBar: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.14))
-                Capsule().fill(tint)
+                Capsule().fill(Color.white.opacity(0.12))
+                Capsule().fill(LinearGradient(colors: [tint, tint.opacity(0.7)],
+                                              startPoint: .leading, endPoint: .trailing))
                     .frame(width: geometry.size.width * (progress.isFinite ? min(1, max(0, progress)) : 0))
             }
         }
@@ -274,7 +329,6 @@ struct DSProgressBar: View {
     }
 }
 
-/// Transient confirmation or error banner shown at the top of an immersive screen.
 struct DSToast: View {
     let text: String
     var symbol = "checkmark.circle.fill"
@@ -285,18 +339,19 @@ struct DSToast: View {
             Image(systemName: symbol).foregroundStyle(tone.color)
             Text(text).font(.subheadline.weight(.semibold))
         }
-        .hudText()
-        .padding(.horizontal, DS.Space.m).padding(.vertical, DS.Space.s)
-        .hudGlass(Capsule(), tint: tone.color)
-        .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+        .foregroundStyle(DS.Palette.textPrimary)
+        .padding(.horizontal, DS.Space.m)
+        .padding(.vertical, DS.Space.s)
+        .background(DS.Palette.surfaceHigh, in: Capsule())
+        .overlay(Capsule().strokeBorder(tone.color.opacity(0.35), lineWidth: 0.8))
+        .shadow(color: .black.opacity(0.3), radius: 14, y: 7)
         .transition(.move(edge: .top).combined(with: .opacity))
         .accessibilityAddTraits(.isStaticText)
     }
 }
 
-// MARK: - Selection and cards
+// MARK: - Selection and action cards
 
-/// One option of `DSSegmentedPicker`.
 struct DSSegment<Value: Hashable>: Identifiable {
     let value: Value
     let title: String
@@ -304,9 +359,6 @@ struct DSSegment<Value: Hashable>: Identifiable {
     var id: Value { value }
 }
 
-/// Floating glass segmented control with a sliding accent selection. `fillsWidth` gives every
-/// segment an equal share of the available width. A label that does not fit drops its icon,
-/// then wraps to two lines (large text, longer languages) instead of truncating.
 struct DSSegmentedPicker<Value: Hashable>: View {
     let segments: [DSSegment<Value>]
     @Binding var selection: Value
@@ -314,7 +366,7 @@ struct DSSegmentedPicker<Value: Hashable>: View {
     @Namespace private var namespace
 
     var body: some View {
-        HStack(spacing: DS.Space.xxs) {
+        HStack(spacing: 4) {
             ForEach(segments) { segment in
                 let selected = selection == segment.value
                 Button {
@@ -325,32 +377,32 @@ struct DSSegmentedPicker<Value: Hashable>: View {
                         Text(segment.title).lineLimit(1)
                         Text(segment.title).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
                     }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, fillsWidth ? DS.Space.xs : 14)
-                        .padding(.vertical, 4)
-                        .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 36)
-                        .foregroundStyle(selected ? DS.Palette.onAccent : DS.Palette.textPrimary)
-                        .background {
-                            if selected {
-                                Capsule().fill(DS.Palette.accent)
-                                    .matchedGeometryEffect(id: "selection", in: namespace)
-                            }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, fillsWidth ? DS.Space.xs : 14)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 38)
+                    .foregroundStyle(selected ? DS.Palette.onAccent : DS.Palette.textSecondary)
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous)
+                                .fill(DS.Palette.accent)
+                                .matchedGeometryEffect(id: "selection", in: namespace)
                         }
-                        .contentShape(Capsule())
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .hoverEffect(.highlight)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(DS.Space.xxs)
-        .hudGlass(Capsule())
+        .padding(4)
+        .background(DS.Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous)
+            .strokeBorder(DS.Palette.stroke, lineWidth: 0.8))
     }
 }
 
-/// Content of a tinted action card: leading icon (or progress), title, short detail and a
-/// chevron. Wrap it in a Button or ShareLink with `DSCardButtonStyle`; scan detail actions
-/// (train, export, quality) share this one look.
 struct DSActionCardLabel<Leading: View>: View {
     let title: String
     var subtitle: String?
@@ -360,8 +412,8 @@ struct DSActionCardLabel<Leading: View>: View {
 
     var body: some View {
         HStack(spacing: DS.Space.s) {
-            leading().frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: 1) {
+            leading().frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(DS.Palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let subtitle {
@@ -375,16 +427,16 @@ struct DSActionCardLabel<Leading: View>: View {
                     .foregroundStyle(DS.Palette.textTertiary)
             }
         }
-        .padding(.horizontal, DS.Space.s)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous).strokeBorder(tint.opacity(0.32), lineWidth: 0.5))
+        .padding(.horizontal, DS.Space.m)
+        .padding(.vertical, DS.Space.s)
+        .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
+        .background(DS.Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous)
+            .strokeBorder(tint.opacity(0.3), lineWidth: 0.8))
         .contentShape(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
     }
 }
 
-/// Round tinted icon for `DSActionCardLabel`.
 struct DSActionIcon: View {
     let symbol: String
     var tint: Color = DS.Palette.accent
@@ -393,23 +445,25 @@ struct DSActionIcon: View {
         Image(systemName: symbol)
             .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(tint)
-            .frame(width: 40, height: 40)
-            .background(tint.opacity(0.16), in: Circle())
+            .frame(width: 42, height: 42)
+            .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous)
+                .strokeBorder(tint.opacity(0.25), lineWidth: 0.7))
     }
 }
 
-/// Library cards: slight press and pointer lift, no default button tint.
 struct DSCardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
             .animation(DS.springy, value: configuration.isPressed)
             .hoverEffect(.lift)
     }
 }
 
-/// Wraps chips onto as many rows as needed instead of clipping or scrolling them.
+// MARK: - Wrapping layout
+
 struct DSFlowLayout: Layout {
     var spacing: CGFloat = DS.Space.xs
 
@@ -436,27 +490,29 @@ struct DSFlowLayout: Layout {
 
     private struct Row { var indices: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
 
-    /// Ideal size, or the size wrapped to the row width for items wider than a row.
     private static func size(of subview: LayoutSubview, width: CGFloat) -> CGSize {
         let ideal = subview.sizeThatFits(.unspecified)
-        guard width.isFinite, ideal.width > width else { return ideal }
-        return subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        guard ideal.width > width else { return ideal }
+        let wrapped = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return wrapped
     }
 
     private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
-        var rows = [Row()]
+        var rows: [Row] = []
+        var row = Row()
         for index in subviews.indices {
             let size = Self.size(of: subviews[index], width: width)
-            let itemWidth = size.width
-            if !rows[rows.count - 1].indices.isEmpty, rows[rows.count - 1].width + spacing + itemWidth > width {
-                rows.append(Row())
+            let next = row.indices.isEmpty ? size.width : row.width + spacing + size.width
+            if !row.indices.isEmpty && next > width {
+                rows.append(row)
+                row = Row()
             }
-            var row = rows[rows.count - 1]
-            row.width += (row.indices.isEmpty ? 0 : spacing) + itemWidth
-            row.height = max(row.height, size.height)
+            let current = row.indices.isEmpty ? size.width : row.width + spacing + size.width
             row.indices.append(index)
-            rows[rows.count - 1] = row
+            row.width = current
+            row.height = max(row.height, size.height)
         }
-        return rows.filter { !$0.indices.isEmpty }
+        if !row.indices.isEmpty { rows.append(row) }
+        return rows
     }
 }
