@@ -39,41 +39,35 @@ struct HUDOverlay: View {
     var body: some View {
         ZStack {
             severeGlow
-            VStack(spacing: DS.Space.s) {
+
+            VStack(spacing: 0) {
                 topBar
-                guidanceBanner
+                    .padding(.horizontal, DS.Space.m)
+                    .padding(.top, DS.Space.xs)
                 Spacer(minLength: 0)
+                bottomCluster
             }
-            .padding(.horizontal, DS.Space.m)
-            .padding(.top, DS.Space.xs)
-            if controller.phase == .scanning { toolRail }
-            bottomCluster
+
             if controller.phase == .scanning {
-                LivePointCloudMiniPreview(controller: controller)
-                    .frame(width: 142, height: 100)
-                    .overlay(alignment: .topLeading) {
-                        HStack(spacing: 4) {
-                            Circle().fill(DS.Palette.success).frame(width: 5, height: 5)
-                            Text(L10n.text("实时点云"))
-                                .font(.caption2.weight(.semibold))
-                            Text(controller.livePreviewPointCount.formatted())
-                                .font(.caption2.monospacedDigit())
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 4)
-                        .background(.black.opacity(0.48), in: Capsule())
-                        .padding(5)
-                        .allowsHitTesting(false)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
-                    .padding(.leading, DS.Space.m)
-                    .padding(.bottom, 176)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                toolRail
+                    .padding(DS.Space.s)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: landscape ? .leading : .trailing)
                     .zIndex(4)
+
+                livePointCloudCard
+                    .padding(.horizontal, DS.Space.m)
+                    .padding(.bottom, landscape ? 26 : 158)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: landscape ? .bottomLeading : .bottom)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                    .zIndex(3)
             }
+
+            guidanceBanner
+                .padding(.horizontal, DS.Space.m)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .zIndex(5)
         }
         .sheet(isPresented: $showAdvanced) { scanSettings }
         .sheet(isPresented: $summaryExpanded) { scanDetails }
@@ -114,19 +108,25 @@ struct HUDOverlay: View {
     /// with large text or a longer language the trailing items (the scan's numbers) keep their
     /// full width and the status takes what is left.
     private var topBar: some View {
-        let side = max(DS.Size.control, trailingWidth)
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: DS.Space.xs) {
-                closeButton.frame(width: side, alignment: .leading)
-                statusPill.fixedSize()
-                trailingTop.frame(width: side, alignment: .trailing)
+        HStack(spacing: DS.Space.s) {
+            closeButton
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L10n.text("SPATIAL CAPTURE"))
+                    .font(.caption2.weight(.black))
+                    .tracking(1.35)
+                    .foregroundStyle(DS.Palette.accent)
+                statusPill
             }
-            HStack(alignment: .top, spacing: DS.Space.xs) {
-                closeButton
-                statusPill.minimumScaleFactor(0.7).frame(maxWidth: .infinity)
-                trailingTop
-            }
+            .layoutPriority(1)
+            Spacer(minLength: 4)
+            trailingTop
         }
+        .padding(DS.Space.s)
+        .background(DS.Palette.canvas.opacity(0.74),
+                    in: RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous)
+            .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
+        .dsFloatingPanel(radius: DS.Radius.l)
     }
 
     private var statusPill: some View {
@@ -219,24 +219,49 @@ struct HUDOverlay: View {
 
     /// 掃描中的數據：幀數、點數與預估容量。純資訊，不吃手勢。
     private var statsCard: some View {
-        VStack(alignment: .trailing, spacing: 3) {
-            Label(L10n.text("\(controller.keyframeCount) 幀"), systemImage: "camera.viewfinder")
-            Label(L10n.text("\(controller.pointCount / 1000)k 點"), systemImage: "circle.grid.3x3.fill")
-            Label(storageEstimate, systemImage: "internaldrive")
+        HStack(spacing: DS.Space.s) {
+            scanStat(value: controller.keyframeCount.formatted(), title: L10n.text("影格"), symbol: "camera.viewfinder")
+            Rectangle().fill(DS.Palette.strokeStrong).frame(width: 1, height: 34)
+            scanStat(value: controller.pointCount >= 1000
+                     ? "\(controller.pointCount / 1000)k" : controller.pointCount.formatted(),
+                     title: L10n.text("點雲"), symbol: "circle.grid.3x3.fill")
+            Rectangle().fill(DS.Palette.strokeStrong).frame(width: 1, height: 34)
+            scanStat(value: storageEstimate, title: L10n.text("資料"), symbol: "internaldrive")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(DS.Palette.surfaceRaised.opacity(0.94),
+                    in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous)
+            .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
+        .accessibilityElement(children: .combine)
+        .allowsHitTesting(false)
+        .overlay(alignment: .bottomTrailing) {
             if !controller.hasLiDAR {
-                Label(controller.supportsLiDAR ? L10n.text("LiDAR 已關閉") : L10n.text("無 LiDAR"),
-                      systemImage: "exclamationmark.triangle")
+                Text(controller.supportsLiDAR ? L10n.text("LiDAR OFF") : L10n.text("NO LiDAR"))
+                    .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(DS.Palette.warning)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(DS.Palette.canvas, in: Capsule())
+                    .offset(y: 7)
             }
         }
-        .labelStyle(TrailingIconLabelStyle())
-        .font(.caption.monospacedDigit())
-        .lineLimit(1)
-        .hudText()
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .hudGlass(RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous))
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .combine)
+    }
+
+    private func scanStat(value: String, title: String, symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(DS.Palette.textTertiary)
+                .lineLimit(1)
+            Text(value)
+                .font(.caption.weight(.bold).monospacedDigit())
+                .foregroundStyle(DS.Palette.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var storageEstimate: String {
@@ -320,43 +345,95 @@ struct HUDOverlay: View {
     @ViewBuilder
     private var guidanceBanner: some View {
         if let g = guidance {
-            DSStatusPill(text: g.text, symbol: g.symbol, tone: g.tone)
-                .frame(maxWidth: DS.Size.panelMaxWidth)
-                .transition(.move(edge: .top).combined(with: .opacity))
-                .allowsHitTesting(false)
+            HStack(alignment: .center, spacing: DS.Space.s) {
+                Image(systemName: g.symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(g.tone.color)
+                    .frame(width: 42, height: 42)
+                    .background(g.tone.color.opacity(0.13),
+                                in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(g.text.components(separatedBy: ["・", "：", "，", "。"].first(where: { g.text.contains($0) }) ?? "§").first ?? g.text)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(DS.Palette.textPrimary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let split = ["・", "：", "，", "。"].compactMap({ separator -> String? in
+                        guard let range = g.text.range(of: separator) else { return nil }
+                        let detail = String(g.text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                        return detail.isEmpty ? nil : detail
+                    }).first {
+                        Text(split)
+                            .font(.caption)
+                            .foregroundStyle(DS.Palette.textSecondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(DS.Space.s)
+            .frame(maxWidth: 480)
+            .background(DS.Palette.surfaceHigh.opacity(0.96),
+                        in: RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous)
+                .strokeBorder(g.tone.color.opacity(0.34), lineWidth: 0.9))
+            .shadow(color: .black.opacity(0.26), radius: 18, y: 8)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .allowsHitTesting(false)
         }
     }
 
     // MARK: - 掃描中的工具列（只在掃描時出現）
 
     private var toolRail: some View {
-        VStack(spacing: DS.Space.s) {
-            // RoomPlan 關掉時要一起藏起來：沒有資料來源，留著就是一顆按了沒反應的按鈕。
-            if controller.hasLiDAR, controller.config.captureFloorPlan, FloorPlanCapture.isSupported {
-                Button { controller.toggleRoomPlan() } label: {
-                    Label(L10n.text("顯示空間結構"), systemImage: controller.showRoomPlan
-                          ? "square.split.bottomrightquarter.fill" : "square.split.bottomrightquarter")
-                }
-                .buttonStyle(DSIconButtonStyle(isSelected: controller.showRoomPlan))
-                .accessibilityValue(controller.showRoomPlan ? L10n.text("已開啟") : L10n.text("已關閉"))
-            }
-            Button { controller.togglePointCloud() } label: {
-                Label(controller.showPointCloud ? L10n.text("隱藏點雲") : L10n.text("顯示點雲"),
-                      systemImage: controller.showPointCloud ? "circle.grid.3x3.fill" : "circle.grid.3x3")
-            }
-            .buttonStyle(DSIconButtonStyle(isSelected: controller.showPointCloud))
-            // 融合品質熱圖：直接把「這塊還沒掃夠」畫在表面上。
-            if controller.showPointCloud && controller.hasLiDAR {
-                Button { controller.toggleColorMode() } label: {
-                    Label(controller.colorMode == .fusionQuality ? L10n.text("切換真實顏色") : L10n.text("顯示掃描品質熱圖"),
-                          systemImage: controller.colorMode == .fusionQuality ? "thermometer.medium" : "paintpalette")
-                }
-                .buttonStyle(DSIconButtonStyle(isSelected: controller.colorMode == .fusionQuality, tint: DS.Palette.warning))
+        Group {
+            if landscape {
+                VStack(spacing: DS.Space.s) { toolActions }
+                    .padding(7)
+                    .background(DS.Palette.canvas.opacity(0.76),
+                                in: RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous)
+                        .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
+                    .dsFloatingPanel(radius: DS.Radius.l)
+            } else {
+                HStack(spacing: DS.Space.s) { toolActions }
+                    .padding(7)
+                    .background(DS.Palette.canvas.opacity(0.76), in: Capsule())
+                    .overlay(Capsule().strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
+                    .dsFloatingPanel(radius: 28)
             }
         }
-        .padding(.horizontal, DS.Space.m)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: landscape ? .leading : .trailing)
-        .transition(.move(edge: landscape ? .leading : .trailing).combined(with: .opacity))
+        .frame(maxWidth: .infinity, maxHeight: .infinity,
+               alignment: landscape ? .leading : .trailing)
+        .padding(DS.Space.m)
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+    }
+
+    @ViewBuilder
+    private var toolActions: some View {
+        if controller.hasLiDAR, controller.config.captureFloorPlan, FloorPlanCapture.isSupported {
+            Button { controller.toggleRoomPlan() } label: {
+                Image(systemName: controller.showRoomPlan
+                      ? "square.split.bottomrightquarter.fill" : "square.split.bottomrightquarter")
+            }
+            .buttonStyle(DSIconButtonStyle(isSelected: controller.showRoomPlan))
+            .accessibilityLabel(L10n.text("顯示空間結構"))
+            .accessibilityValue(controller.showRoomPlan ? L10n.text("已開啟") : L10n.text("已關閉"))
+        }
+        Button { controller.togglePointCloud() } label: {
+            Image(systemName: controller.showPointCloud ? "circle.grid.3x3.fill" : "circle.grid.3x3")
+        }
+        .buttonStyle(DSIconButtonStyle(isSelected: controller.showPointCloud))
+        .accessibilityLabel(controller.showPointCloud ? L10n.text("隱藏點雲") : L10n.text("顯示點雲"))
+        if controller.showPointCloud && controller.hasLiDAR {
+            Button { controller.toggleColorMode() } label: {
+                Image(systemName: controller.colorMode == .fusionQuality ? "thermometer.medium" : "paintpalette")
+            }
+            .buttonStyle(DSIconButtonStyle(isSelected: controller.colorMode == .fusionQuality, tint: DS.Palette.warning))
+            .accessibilityLabel(controller.colorMode == .fusionQuality
+                                ? L10n.text("切換真實顏色") : L10n.text("顯示掃描品質熱圖"))
+        }
     }
 
     // MARK: - 下方：情境提示 ＋ 依階段的控制
@@ -373,9 +450,15 @@ struct HUDOverlay: View {
                 reviewPanel
             }
         }
-        .frame(maxWidth: landscape ? 380 : DS.Size.panelMaxWidth)
+        .frame(maxWidth: landscape ? 420 : DS.Size.panelMaxWidth)
+        .padding(DS.Space.s)
+        .background(DS.Palette.canvas.opacity(0.68),
+                    in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
+            .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
+        .dsFloatingPanel(radius: DS.Radius.xl)
         .padding(.horizontal, DS.Space.m)
-        .padding(.bottom, DS.Space.xs)
+        .padding(.bottom, DS.Space.s)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: landscape ? .bottomTrailing : .bottom)
         .overlay(alignment: .trailing) {
             if landscape, controller.phase == .idle || controller.phase == .scanning {
@@ -558,7 +641,8 @@ struct HUDOverlay: View {
             }
         }
         .padding(4)
-        .hudGlass(Capsule())
+        .background(DS.Palette.surfaceRaised, in: Capsule())
+        .overlay(Capsule().strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
         .accessibilityIdentifier("previewRatioPicker")
     }
 
@@ -618,16 +702,14 @@ struct HUDOverlay: View {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 17, weight: .semibold))
                     .frame(width: DS.Size.control, height: DS.Size.control)
-                    .hudGlass(Circle())
-                Text(L10n.text("掃描設定")).font(.caption2.weight(.medium))
-                Label(controller.hasLiDAR ? "LiDAR" : L10n.text("相機模式"),
-                      systemImage: controller.hasLiDAR ? "sensor.tag.radiowaves.forward" : "camera")
-                    .labelStyle(.titleAndIcon)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(controller.hasLiDAR ? DS.Palette.accent : DS.Palette.warning)
+                    .background(DS.Palette.surfaceRaised, in: Circle())
+                    .overlay(Circle().strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
+                Text(L10n.text("掃描設定")).font(.caption2.weight(.semibold))
+                Text(controller.hasLiDAR ? "LiDAR" : L10n.text("相機模式"))
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(controller.hasLiDAR ? DS.Palette.success : DS.Palette.warning)
             }
             .foregroundStyle(DS.Palette.textPrimary)
-            .hudText()
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
