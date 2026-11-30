@@ -258,7 +258,7 @@ struct HUDOverlay: View {
                 .foregroundStyle(tint)
                 .frame(width: 16)
             Text(title)
-                .foregroundStyle(tint == DS.Palette.textSecondary ? DS.Palette.textSecondary : tint)
+                .foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
             Spacer(minLength: 8)
