@@ -102,6 +102,8 @@ struct GaussianTrainingView: View {
         GeometryReader { geometry in
             ZStack {
                 DS.Palette.canvas.ignoresSafeArea()
+                LinearGradient(colors: [DS.Palette.accent.opacity(0.04), .clear, DS.Palette.accentAlt.opacity(0.045)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
                 surface.ignoresSafeArea()
             }
             .safeAreaInset(edge: .top, spacing: 0) { topOverlay }
@@ -225,23 +227,60 @@ struct GaussianTrainingView: View {
     /// The viewer stays clear: notices only, a short gesture hint and the ISP state of a saved
     /// model. Progress and statistics live in the bottom card.
     private var topOverlay: some View {
-        VStack(spacing: DS.Space.xs) {
-            if let notice = notice {
-                DSStatusPill(text: notice.text, symbol: notice.symbol, tone: notice.tone)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+        VStack(alignment: .leading, spacing: DS.Space.s) {
+            HStack(spacing: DS.Space.s) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(DS.Palette.accent.opacity(0.13))
+                        .frame(width: 42, height: 42)
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(DS.Palette.accent)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("SPATIAL STUDIO")
+                        .font(.caption2.weight(.black))
+                        .tracking(1.5)
+                        .foregroundStyle(DS.Palette.accent)
+                    Text(L10n.text("3DGS 模型工作室"))
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(DS.Palette.textPrimary)
+                }
+                Spacer()
+                if showsModel && usesPPISP {
+                    DSMetric(value: ispMode == .camera ? L10n.text("PPISP 校正") : L10n.text("未校正"),
+                             symbol: "camera.filters",
+                             tone: ispMode == .camera ? .accent : .neutral)
+                }
+            }
+            if let notice {
+                HStack(alignment: .top, spacing: DS.Space.s) {
+                    Image(systemName: notice.symbol)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(notice.tone.color)
+                    Text(notice.text)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(DS.Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(DS.Space.s)
+                .background(DS.Palette.surfaceRaised,
+                            in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous)
+                    .strokeBorder(notice.tone.color.opacity(0.24), lineWidth: 0.8))
+                .transition(.move(edge: .top).combined(with: .opacity))
             } else if isActive && snapshot.phase == .running && snapshot.throttled {
-                DSStatusPill(text: L10n.text("訓練中（降速以控制溫度與電量）"), symbol: "thermometer.medium", tone: .warning)
+                DSStatusPill(text: L10n.text("訓練中（降速以控制溫度與電量）"),
+                             symbol: "thermometer.medium", tone: .warning)
             } else if showGestureHint && (isActive || showsModel) && displayedFrame != nil {
                 DSStatusPill(text: L10n.text("拖曳旋轉・雙指平移・捏合縮放"), symbol: "hand.draw")
                     .transition(.opacity)
             }
-            if showsModel && usesPPISP {
-                DSMetric(value: ispMode == .camera ? L10n.text("PPISP 校正") : L10n.text("未校正"), symbol: "camera.filters",
-                         tone: ispMode == .camera ? .accent : .neutral)
-            }
         }
         .padding(.horizontal, DS.Space.m)
-        .padding(.vertical, DS.Space.xs)
+        .padding(.top, DS.Space.xs)
+        .padding(.bottom, DS.Space.s)
         .animation(DS.springy, value: snapshot.phase)
         .animation(DS.springy, value: showGestureHint)
     }
@@ -299,9 +338,8 @@ struct GaussianTrainingView: View {
         CappedHeight(maxHeight: maxHeight) {
             ScrollView { panelContent }.scrollBounceBehavior(.basedOnSize)
         }
-        .padding(.horizontal, DS.Space.m)
-        .padding(.vertical, collapsed ? DS.Space.s : DS.Space.m)
-        .dsFloatingPanel(radius: DS.Radius.xl + 4)
+        .padding(DS.Space.m)
+        .dsFloatingPanel(radius: DS.Radius.xl)
         .frame(maxWidth: DS.Size.panelMaxWidth)
         .padding(.horizontal, DS.Space.m)
         .padding(.bottom, DS.Space.xs)
@@ -428,36 +466,97 @@ struct GaussianTrainingView: View {
     private var activeControls: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             HStack(spacing: DS.Space.s) {
-                activeRing(size: 54)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(TrainingPresentation.stage(snapshot)).font(.headline).foregroundStyle(DS.Palette.textPrimary)
+                activeRing(size: 66)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(TrainingPresentation.stage(snapshot))
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(DS.Palette.textPrimary)
                     if let line = activeSubtitle {
-                        Text(line).font(.subheadline).foregroundStyle(DS.Palette.textSecondary)
+                        Text(line)
+                            .font(.subheadline)
+                            .foregroundStyle(DS.Palette.textSecondary)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 panelToggle
             }
+
             if snapshot.phase == .finishing { savingProgress }
-            Text(metricsLine)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(DS.Palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+
+            trainingMetricGrid
+
             if snapshot.phase != .finishing { runControls }
-            Label(footnote.text, systemImage: footnote.symbol)
-                .font(.caption2).foregroundStyle(DS.Palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                if let checkpoint = snapshot.checkpointIteration {
-                    Label(L10n.text("已儲存至第 \(checkpoint.formatted()) 次迭代"), systemImage: "checkmark.icloud")
-                }
-                Spacer()
-                Text(L10n.text("App 記憶體 \(snapshot.footprintMB) MB・訓練配置 \(snapshot.plannedMB) MB"))
+
+            HStack(alignment: .top, spacing: 7) {
+                Image(systemName: footnote.symbol)
+                    .foregroundStyle(DS.Palette.info)
+                Text(footnote.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
             }
             .font(.caption2)
+            .foregroundStyle(DS.Palette.textSecondary)
+
+            HStack(spacing: DS.Space.xs) {
+                if let checkpoint = snapshot.checkpointIteration {
+                    Label(L10n.text("已儲存至第 \(checkpoint.formatted()) 次迭代"), systemImage: "checkmark.icloud")
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Text(L10n.text("App 記憶體 \(snapshot.footprintMB) MB・訓練配置 \(snapshot.plannedMB) MB"))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .font(.system(size: 9, weight: .medium))
             .foregroundStyle(DS.Palette.textTertiary)
         }
+    }
+
+    private var trainingMetricGrid: some View {
+        HStack(spacing: DS.Space.xs) {
+            trainingMetric(title: L10n.text("迭代"),
+                           value: "\(snapshot.iteration.formatted()) / \(snapshot.total.formatted())",
+                           symbol: "arrow.trianglehead.2.clockwise")
+            trainingMetric(title: L10n.text("用時"),
+                           value: Self.duration(snapshot.elapsedSeconds),
+                           symbol: "clock")
+            trainingMetric(title: L10n.text("速度"),
+                           value: snapshot.secondsPerIteration.map { String(format: "%.1f it/s", 1 / max(0.001, $0)) } ?? "—",
+                           symbol: "speedometer")
+        }
+        .padding(DS.Space.s)
+        .background(DS.Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous)
+            .strokeBorder(DS.Palette.stroke, lineWidth: 0.8))
+        .overlay(alignment: .bottom) {
+            HStack(spacing: DS.Space.s) {
+                if snapshot.gaussians > 0 {
+                    Label("\(snapshot.gaussians.formatted())", systemImage: "circle.grid.3x3.fill")
+                }
+                if let loss = snapshot.loss { Text(String(format: "Loss %.4f", loss)) }
+                if let psnr = snapshot.psnr { Text(String(format: "PSNR %.1f dB", psnr)) }
+            }
+            .font(.system(size: 9, weight: .semibold).monospacedDigit())
+            .foregroundStyle(DS.Palette.textTertiary)
+            .offset(y: 17)
+        }
+        .padding(.bottom, 16)
+    }
+
+    private func trainingMetric(title: String, value: String, symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: symbol)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(DS.Palette.textTertiary)
+                .lineLimit(1)
+            Text(value)
+                .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(DS.Palette.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// What leaving the app does now.
@@ -828,10 +927,10 @@ struct GaussianTrainingView: View {
             }
             .padding(.horizontal, DS.Space.s)
             .padding(.vertical, 10)
-            .background(selected ? DS.Palette.accent.opacity(0.12) : DS.Palette.surface,
+            .background(selected ? DS.Palette.accent.opacity(0.14) : DS.Palette.surfaceRaised,
                         in: RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous)
-                .strokeBorder(selected ? DS.Palette.accent.opacity(0.8) : DS.Palette.stroke, lineWidth: selected ? 1.5 : 0.5))
+                .strokeBorder(selected ? DS.Palette.accent.opacity(0.78) : DS.Palette.strokeStrong, lineWidth: selected ? 1.4 : 0.8))
             .contentShape(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
         }
         .buttonStyle(.plain)
