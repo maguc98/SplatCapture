@@ -43,11 +43,18 @@ struct HUDOverlay: View {
             severeGlow
             VStack(spacing: DS.Space.s) {
                 topBar
-                guidanceBanner
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, DS.Space.m)
             .padding(.top, DS.Space.xs)
+
+            // The quality notice belongs over the live view center, not underneath the
+            // header. This keeps it visually independent from the stats card above.
+            guidanceBanner
+                .padding(.horizontal, DS.Space.m)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .zIndex(6)
+
             if controller.phase == .scanning { toolRail }
             bottomCluster
             if controller.phase == .scanning {
