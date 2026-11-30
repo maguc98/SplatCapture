@@ -238,7 +238,7 @@ struct HUDOverlay: View {
         .allowsHitTesting(false)
         .overlay(alignment: .bottomTrailing) {
             if !controller.hasLiDAR {
-                Text(controller.supportsLiDAR ? L10n.text("LiDAR OFF") : L10n.text("NO LiDAR"))
+                Text(controller.supportsLiDAR ? L10n.text("LiDAR 已關閉") : L10n.text("無 LiDAR"))
                     .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(DS.Palette.warning)
                     .padding(.horizontal, 5)
@@ -305,6 +305,20 @@ struct HUDOverlay: View {
         let text: String
         let symbol: String
         let tone: DS.Tone
+
+        private var split: (String, String?) {
+            for separator in ["・", "：", "，", "。"] {
+                if let range = text.range(of: separator) {
+                    let title = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let detail = String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    return (title, detail.isEmpty ? nil : detail)
+                }
+            }
+            return (text, nil)
+        }
+
+        var title: String { split.0 }
+        var detail: String? { split.1 }
     }
 
     private var guidance: Guidance? {
@@ -353,17 +367,13 @@ struct HUDOverlay: View {
                     .background(g.tone.color.opacity(0.13),
                                 in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(g.text.components(separatedBy: ["・", "：", "，", "。"].first(where: { g.text.contains($0) }) ?? "§").first ?? g.text)
+                    Text(g.title)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(DS.Palette.textPrimary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let split = ["・", "：", "，", "。"].compactMap({ separator -> String? in
-                        guard let range = g.text.range(of: separator) else { return nil }
-                        let detail = String(g.text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-                        return detail.isEmpty ? nil : detail
-                    }).first {
-                        Text(split)
+                    if let detail = g.detail {
+                        Text(detail)
                             .font(.caption)
                             .foregroundStyle(DS.Palette.textSecondary)
                             .lineLimit(2)
@@ -382,6 +392,56 @@ struct HUDOverlay: View {
             .transition(.move(edge: .top).combined(with: .opacity))
             .allowsHitTesting(false)
         }
+    }
+
+    private var livePointCloudCard: some View {
+        HStack(spacing: DS.Space.s) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Circle().fill(DS.Palette.success).frame(width: 6, height: 6)
+                    Text(L10n.text("實時點雲"))
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(DS.Palette.textSecondary)
+                    Spacer(minLength: 0)
+                    Text(controller.livePreviewPointCount.formatted())
+                        .font(.caption.monospacedDigit().weight(.bold))
+                        .foregroundStyle(DS.Palette.textPrimary)
+                }
+                Text(controller.livePreviewPointCount == 0
+                     ? L10n.text("等待點雲資料")
+                     : L10n.text("點雲正在即時更新"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(DS.Palette.textPrimary)
+                Text(controller.livePreviewPointCount == 0
+                     ? L10n.text("緩慢移動手機以生成點雲")
+                     : L10n.text("繼續緩慢移動，補充新的觀察視角"))
+                    .font(.caption2)
+                    .foregroundStyle(DS.Palette.textSecondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(controller.trackingReady
+                     ? L10n.text("ARKit 跟踪正常，已允许采集")
+                     : controller.sessionState.message)
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(controller.trackingReady ? DS.Palette.success : DS.Palette.warning)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            LivePointCloudMiniPreview(controller: controller)
+                .frame(width: landscape ? 72 : 56, height: landscape ? 64 : 50)
+                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous)
+                    .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.7))
+        }
+        .padding(DS.Space.s)
+        .frame(maxWidth: landscape ? 256 : 340)
+        .background(DS.Palette.surfaceHigh.opacity(0.94),
+                    in: RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous)
+            .strokeBorder(DS.Palette.strokeStrong, lineWidth: 0.8))
+        .shadow(color: .black.opacity(0.26), radius: 16, y: 8)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - 掃描中的工具列（只在掃描時出現）
