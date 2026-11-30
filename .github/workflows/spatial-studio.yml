@@ -73,8 +73,8 @@ jobs:
         with:
           name: SplatCapture-SpatialStudio-unsigned-IPA
           path: |
-            \${{ runner.temp }}/SplatCapture-SpatialStudio-unsigned.ipa
-            \${{ runner.temp }}/SplatCapture-SpatialStudio-unsigned.ipa.sha256
+            ${{ runner.temp }}/SplatCapture-SpatialStudio-unsigned.ipa
+            ${{ runner.temp }}/SplatCapture-SpatialStudio-unsigned.ipa.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
