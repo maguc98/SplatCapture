@@ -155,7 +155,7 @@ struct HUDOverlay: View {
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 9)
-        .hudGlass(Capsule(), tint: phaseTone == .neutral ? nil : phaseTone.color)
+        .hudGlass(Capsule())
         .accessibilityElement(children: .combine)
     }
 
