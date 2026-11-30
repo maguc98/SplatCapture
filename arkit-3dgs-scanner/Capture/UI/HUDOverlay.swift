@@ -63,7 +63,7 @@ struct HUDOverlay: View {
             if controller.phase == .scanning {
                 toolRail
                     .padding(.leading, DS.Space.m)
-                    .padding(.top, landscape ? 150 : 286)
+                    .padding(.top, landscape ? 156 : 204)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .zIndex(4)
 
@@ -76,7 +76,7 @@ struct HUDOverlay: View {
             }
 
             guidanceBanner
-                .padding(.top, landscape ? 150 : 286)
+                .padding(.top, landscape ? 156 : 204)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .zIndex(5)
         }
