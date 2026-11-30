@@ -115,10 +115,26 @@ struct ScanHistoryView: View {
     // MARK: - Grid
 
     private var library: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: DS.Space.m) {
-                Text(entries.count == 1 ? L10n.text("共 1 筆") : L10n.text("共 \(entries.count) 筆")).font(.subheadline).foregroundStyle(DS.Palette.textSecondary)
-                LazyVGrid(columns: columns, spacing: DS.Space.l) {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: DS.Space.l) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(L10n.text("你的空間資料"))
+                        .font(.system(size: 27, weight: .bold, design: .rounded))
+                        .foregroundStyle(DS.Palette.textPrimary)
+                    HStack(spacing: 7) {
+                        Image(systemName: "square.stack.3d.up")
+                            .foregroundStyle(DS.Palette.accent)
+                        Text(entries.count == 1 ? L10n.text("已保存 1 個掃描") : L10n.text("已保存 \(entries.count) 個掃描"))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(DS.Palette.textSecondary)
+                        Text("·")
+                            .foregroundStyle(DS.Palette.textTertiary)
+                        Text(L10n.text("下拉即可同步"))
+                            .font(.caption)
+                            .foregroundStyle(DS.Palette.textTertiary)
+                    }
+                }
+                LazyVGrid(columns: columns, spacing: DS.Space.m) {
                     ForEach(entries) { entry in
                         if selecting {
                             Button {
@@ -143,13 +159,21 @@ struct ScanHistoryView: View {
                         }
                     }
                 }
-                Text(L10n.text("包含舊版拍攝的掃描。刪除會一併移除照片、模型、點雲與分享檔案。"))
-                    .font(.caption)
-                    .foregroundStyle(DS.Palette.textTertiary)
-                    .padding(.top, DS.Space.xs)
+                HStack(alignment: .top, spacing: DS.Space.s) {
+                    Image(systemName: "info.circle")
+                        .foregroundStyle(DS.Palette.info)
+                    Text(L10n.text("包含舊版拍攝的掃描。刪除會一併移除照片、模型、點雲與分享檔案。"))
+                        .font(.caption)
+                        .foregroundStyle(DS.Palette.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, DS.Space.xs)
             }
             .padding(.horizontal, DS.Space.m)
+            .padding(.top, DS.Space.m)
             .padding(.bottom, DS.Space.xl)
+            .frame(maxWidth: 900)
+            .frame(maxWidth: .infinity)
         }
         .refreshable { if !deleting { await reload() } }
         .disabled(deleting)
@@ -158,30 +182,38 @@ struct ScanHistoryView: View {
     // MARK: - Empty state
 
     private var emptyLibrary: some View {
-        ScrollView {
+        ScrollView(showsIndicators: false) {
             VStack(spacing: DS.Space.l) {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 44, weight: .light))
-                    .foregroundStyle(DS.Palette.accent)
-                    .frame(width: 112, height: 112)
-                    .background(DS.Palette.accent.opacity(0.10), in: Circle())
-                    .accessibilityHidden(true)
+                ZStack {
+                    Circle().fill(DS.Palette.accent.opacity(0.08)).frame(width: 170, height: 170)
+                    Circle().stroke(DS.Palette.accent.opacity(0.20), lineWidth: 1).frame(width: 132, height: 132)
+                    Circle().stroke(DS.Palette.accentAlt.opacity(0.24), lineWidth: 1).frame(width: 98, height: 98)
+                    Image(systemName: "cube.transparent")
+                        .font(.system(size: 58, weight: .ultraLight))
+                        .foregroundStyle(DS.Palette.accent)
+                }
+                .accessibilityHidden(true)
                 VStack(spacing: DS.Space.xs) {
-                    Text(L10n.text("還沒有掃描紀錄")).font(.title3.weight(.semibold))
-                    Text(L10n.text("完成掃描後會自動保留在這裡，之後可預覽、分享或刪除。"))
+                    Text(L10n.text("你的空間資料庫還是空的"))
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(DS.Palette.textPrimary)
+                        .multilineTextAlignment(.center)
+                    Text(L10n.text("完成第一次掃描後，照片、相機路線、點雲與 3DGS 模型都會集中保存在這裡。"))
                         .font(.subheadline)
                         .foregroundStyle(DS.Palette.textSecondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Button { dismiss() } label: {
-                    Label(L10n.text("返回開始掃描"), systemImage: "record.circle")
+                    Label(L10n.text("開始第一次掃描"), systemImage: "viewfinder")
                 }
                 .buttonStyle(DSPrimaryButtonStyle(fill: false))
             }
             .padding(DS.Space.xl)
-            .padding(.top, DS.Space.xxl)
+            .dsCard(radius: DS.Radius.xl, padding: DS.Space.xl)
             .frame(maxWidth: DS.Size.panelMaxWidth)
+            .padding(.horizontal, DS.Space.m)
+            .padding(.top, DS.Space.xxl)
             .frame(maxWidth: .infinity)
         }
         .refreshable { await reload() }
@@ -278,40 +310,60 @@ private struct ScanCard: View {
     var selected = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xs) {
+        VStack(alignment: .leading, spacing: DS.Space.s) {
             Color.clear
                 .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                .overlay { ScanPhoto(url: entry.cover, maxDimension: 480) }
+                .overlay { ScanPhoto(url: entry.cover, maxDimension: 560) }
                 .clipShape(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
                 .overlay {
+                    LinearGradient(colors: [.black.opacity(0.25), .clear, .black.opacity(0.28)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous))
+                }
+                .overlay {
                     RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous)
-                        .strokeBorder(selected ? DS.Palette.accent : DS.Palette.stroke, lineWidth: selected ? 3 : 0.5)
+                        .strokeBorder(selected ? DS.Palette.accent : DS.Palette.strokeStrong,
+                                      lineWidth: selected ? 2.5 : 0.8)
                 }
                 .overlay(alignment: .topLeading) { badges.padding(DS.Space.xs) }
                 .overlay(alignment: .topTrailing) {
                     if selecting {
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                            .font(.title2)
+                            .font(.title2.weight(.semibold))
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(selected ? DS.Palette.onAccent : .white, selected ? DS.Palette.accent : .black.opacity(0.25))
+                            .foregroundStyle(selected ? DS.Palette.onAccent : .white,
+                                             selected ? DS.Palette.accent : .black.opacity(0.3))
                             .shadow(color: .black.opacity(0.4), radius: 3)
                             .padding(DS.Space.xs)
                             .transition(.scale.combined(with: .opacity))
                     }
                 }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.date, format: .dateTime.month().day().hour().minute())
-                    .font(.subheadline.weight(.semibold))
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(entry.date, format: .dateTime.year().month().day())
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(DS.Palette.textPrimary)
-                Text(L10n.text("\(entry.frameCount) 張影像") + (entry.pointCount.map { L10n.text("・\($0.formatted()) 個點") } ?? ""))
-                    .font(.caption)
-                    .foregroundStyle(DS.Palette.textSecondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                Text(entry.date, format: .dateTime.hour().minute())
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(DS.Palette.textTertiary)
+                HStack(spacing: 8) {
+                    Label("\(entry.frameCount)", systemImage: "photo.stack")
+                    if let points = entry.pointCount {
+                        Label(points.formatted(), systemImage: "circle.grid.3x3")
+                    }
+                }
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(DS.Palette.textSecondary)
+                .padding(.top, 2)
             }
-            .padding(.horizontal, 2)
         }
-        .contentShape(Rectangle())
+        .padding(9)
+        .background(DS.Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous)
+            .strokeBorder(selected ? DS.Palette.accent.opacity(0.8) : DS.Palette.stroke, lineWidth: selected ? 2 : 0.8))
+        .shadow(color: .black.opacity(0.16), radius: 14, y: 7)
+        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
@@ -533,17 +585,15 @@ private struct ScanHistoryDetail: View {
     }
 
     private var topOverlay: some View {
-        VStack(spacing: DS.Space.xs) {
-            // Equal-width segments across the screen: labels never truncate. The recenter
-            // control sits on the 3D view itself (bottom trailing).
+        VStack(spacing: DS.Space.s) {
             DSSegmentedPicker(segments: [
                 DSSegment(value: 0, title: L10n.text("3D 點雲"), symbol: "cube"),
                 DSSegment(value: 1, title: L10n.text("拍攝影像"), symbol: "photo.on.rectangle")
             ], selection: $selectedTab, fillsWidth: true)
             .frame(maxWidth: 420)
             .accessibilityLabel(L10n.text("預覽內容"))
+
             if selectedTab == 0 {
-                // Wraps onto a second row with large text instead of truncating a pill.
                 DSFlowLayout(spacing: DS.Space.xs) {
                     DSMetric(value: L10n.text("\(currentEntry.frameCount) 張影像"), symbol: "photo.stack")
                     if let points = currentEntry.pointCount {
@@ -563,8 +613,12 @@ private struct ScanHistoryDetail: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .padding(DS.Space.s)
+        .background(DS.Palette.canvas.opacity(0.82), in: RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous)
+            .strokeBorder(DS.Palette.stroke, lineWidth: 0.8))
         .padding(.horizontal, DS.Space.m)
-        .padding(.vertical, DS.Space.xs)
+        .padding(.top, DS.Space.xs)
         .animation(DS.springy, value: selectedTab)
         .animation(DS.springy, value: optimizedEntry != nil)
     }
@@ -591,8 +645,8 @@ private struct ScanHistoryDetail: View {
             primaryAction
             qualityButton
         }
-        .padding(DS.Space.s)
-        .dsFloatingPanel(radius: DS.Radius.xl + 4)
+        .padding(DS.Space.m)
+        .dsFloatingPanel(radius: DS.Radius.xl)
         .frame(maxWidth: DS.Size.panelMaxWidth)
         .padding(.horizontal, DS.Space.m)
         .padding(.bottom, DS.Space.xs)
