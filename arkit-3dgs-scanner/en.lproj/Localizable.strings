@@ -712,3 +712,6 @@
 "迭代" = "Iterations";
 "用時" = "Elapsed";
 "速度" = "Speed";
+"尚未采集到任何影像，扫描未完成。请检查相机追踪状态后重试。" = "No images have been captured, so the scan is incomplete. Check camera tracking and try again.";
+"实时点云" = "Live point cloud";
+"取景比例 %@" = "Viewfinder aspect ratio %@";
