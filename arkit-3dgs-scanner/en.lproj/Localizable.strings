@@ -774,3 +774,4 @@
 "來源" = "Source";
 "門窗" = "Doors and windows";
 "尚未采集到任何影像，扫描未完成。请检查相机追踪状态后重试。" = "No images have been captured, so the scan is incomplete. Check camera tracking and try again.";
+"3DGS" = "3DGS";
