@@ -53,7 +53,7 @@ struct HUDOverlay: View {
             if controller.phase == .scanning {
                 livePointCloudCard
                     .padding(.horizontal, DS.Space.m)
-                    .padding(.bottom, landscape ? 136 : 176)
+                    .padding(.bottom, landscape ? 92 : 20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity,
                            alignment: landscape ? .bottomLeading : .bottom)
                     .transition(.opacity.combined(with: .scale(scale: 0.94)))
@@ -402,62 +402,46 @@ struct HUDOverlay: View {
         }
     }
 
-    /// A compact scan-status card: the preview remains useful when geometry is available,
-    /// while a clear empty state explains why the point-cloud pane is currently blank.
+    /// The portrait card is a single compact footer; landscape gives the status copy
+    /// more room beside the live geometry thumbnail.
     private var livePointCloudCard: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: landscape ? 6 : 5) {
-                HStack(spacing: 6) {
-                    Circle().fill(DS.Palette.success).frame(width: 6, height: 6)
-                    Text(L10n.text("实时点云"))
-                        .font(.caption.weight(.semibold))
-                    Spacer(minLength: 6)
-                    Text(controller.livePreviewPointCount.formatted())
-                        .font(.caption.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(DS.Palette.textSecondary)
+        Group {
+            if landscape {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        livePointCloudHeader
+                        livePointCloudStatus
+                        Text(livePointCloudInstruction)
+                            .font(.caption)
+                            .foregroundStyle(DS.Palette.textSecondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        livePointCloudTracking
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    pointCloudVisual(width: 72, height: 64)
                 }
-                if controller.livePreviewPointCount == 0 {
-                    Text(L10n.text("等待点云数据"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text(L10n.text("缓慢移动手机以生成点云"))
-                        .font(.caption)
-                        .foregroundStyle(DS.Palette.textSecondary)
-                    Text(controller.trackingReady
-                         ? L10n.text("ARKit 跟踪正常，已允许采集")
-                         : controller.sessionState.message)
-                        .font(.caption2)
-                        .foregroundStyle(controller.trackingReady ? DS.Palette.success : DS.Palette.warning)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text(L10n.text("点云正在实时更新"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text(L10n.text("继续缓慢移动，补充新的观察视角"))
-                        .font(.caption)
-                        .foregroundStyle(DS.Palette.textSecondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if controller.livePreviewPointCount > 0 {
-                LivePointCloudMiniPreview(controller: controller)
-                    .frame(width: landscape ? 78 : 58, height: landscape ? 64 : 52)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(.white.opacity(0.16), lineWidth: 0.8))
             } else {
-                Image(systemName: "point.3.connected.trianglepath.dotted")
-                    .font(.system(size: landscape ? 32 : 26, weight: .light))
-                    .foregroundStyle(DS.Palette.textSecondary.opacity(0.9))
-                    .frame(width: landscape ? 78 : 58, height: landscape ? 64 : 52)
-                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    livePointCloudHeader
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            livePointCloudStatus
+                            Text(livePointCloudInstruction)
+                                .font(.caption)
+                                .foregroundStyle(DS.Palette.textSecondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.82)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        pointCloudVisual(width: 48, height: 42)
+                    }
+                    livePointCloudTracking
+                }
             }
         }
         .padding(.horizontal, 13)
-        .padding(.vertical, 11)
+        .padding(.vertical, landscape ? 11 : 9)
         .frame(maxWidth: landscape ? 232 : DS.Size.panelMaxWidth)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .environment(\.colorScheme, .dark)
@@ -465,6 +449,61 @@ struct HUDOverlay: View {
             .strokeBorder(.white.opacity(0.18), lineWidth: 0.8))
         .shadow(color: .black.opacity(0.28), radius: 16, y: 6)
         .accessibilityElement(children: .combine)
+    }
+
+    private var livePointCloudHeader: some View {
+        HStack(spacing: 6) {
+            Circle().fill(DS.Palette.success).frame(width: 6, height: 6)
+            Text(L10n.text("实时点云"))
+                .font(.caption.weight(.semibold))
+            Spacer(minLength: 6)
+            Text(controller.livePreviewPointCount.formatted())
+                .font(.caption.monospacedDigit().weight(.semibold))
+                .foregroundStyle(DS.Palette.textSecondary)
+        }
+    }
+
+    private var livePointCloudStatus: some View {
+        Text(controller.livePreviewPointCount == 0
+             ? L10n.text("等待点云数据")
+             : L10n.text("点云正在实时更新"))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.86)
+    }
+
+    private var livePointCloudInstruction: String {
+        controller.livePreviewPointCount == 0
+            ? L10n.text("缓慢移动手机以生成点云")
+            : L10n.text("继续缓慢移动，补充新的观察视角")
+    }
+
+    private var livePointCloudTracking: some View {
+        Text(controller.trackingReady
+             ? L10n.text("ARKit 跟踪正常，已允许采集")
+             : controller.sessionState.message)
+            .font(.caption2)
+            .foregroundStyle(controller.trackingReady ? DS.Palette.success : DS.Palette.warning)
+            .lineLimit(1)
+            .minimumScaleFactor(0.78)
+    }
+
+    @ViewBuilder
+    private func pointCloudVisual(width: CGFloat, height: CGFloat) -> some View {
+        if controller.livePreviewPointCount > 0 {
+            LivePointCloudMiniPreview(controller: controller)
+                .frame(width: width, height: height)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(.white.opacity(0.16), lineWidth: 0.8))
+        } else {
+            Image(systemName: "point.3.connected.trianglepath.dotted")
+                .font(.system(size: landscape ? 32 : 24, weight: .light))
+                .foregroundStyle(DS.Palette.textSecondary.opacity(0.9))
+                .frame(width: width, height: height)
+                .accessibilityHidden(true)
+        }
     }
 
     // MARK: - 掃描中的工具列（只在掃描時出現）
@@ -515,7 +554,9 @@ struct HUDOverlay: View {
         }
         .frame(maxWidth: landscape ? 380 : DS.Size.panelMaxWidth)
         .padding(.horizontal, DS.Space.m)
-        .padding(.bottom, DS.Space.xs)
+        // In portrait, the shutter sits above the live point-cloud footer instead of
+        // competing with it at the bottom edge.
+        .padding(.bottom, !landscape && controller.phase == .scanning ? 124 : DS.Space.xs)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: landscape ? .bottomTrailing : .bottom)
         .overlay(alignment: .trailing) {
             if landscape, controller.phase == .idle || controller.phase == .scanning {
