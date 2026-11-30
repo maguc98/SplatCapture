@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright 2026 Kuo Feng-Yuan (KuoFengYuan). On-device 3DGS training; see LICENSE and NOTICE.
 import SwiftUI
+import Metal
+import UIKit
+import Darwin
 
 /// Hugs its content's height up to `maxHeight`, where taller content (a scroll view) scrolls.
 /// A `frame(maxHeight:)` would instead grow to the limit whenever more room is offered.
@@ -347,7 +350,7 @@ struct GaussianTrainingView: View {
                 Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(DS.Palette.success)
             } else {
                 Text(snapshot.phase == .preparing ? "…" : "\(TrainingPresentation.percent(snapshot))%")
-                    .font((size < 50 ? Font.caption : Font.footnote).weight(.bold).monospacedDigit())
+                    .font((size >= 64 ? Font.subheadline : size < 50 ? Font.caption : Font.footnote).weight(.bold).monospacedDigit())
             }
         }
         .accessibilityElement()
@@ -427,36 +430,190 @@ struct GaussianTrainingView: View {
 
     private var activeControls: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
+            // Progress is the first visual anchor; the title and current step stay on one line
+            // where possible, while the disclosure control keeps a stable touch target.
             HStack(spacing: DS.Space.s) {
-                activeRing(size: 54)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(TrainingPresentation.stage(snapshot)).font(.headline).foregroundStyle(DS.Palette.textPrimary)
+                activeRing(size: 66)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(TrainingPresentation.stage(snapshot))
+                        .font(.headline)
+                        .foregroundStyle(DS.Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let line = activeSubtitle {
-                        Text(line).font(.subheadline).foregroundStyle(DS.Palette.textSecondary)
+                        Text(line)
+                            .font(.subheadline)
+                            .foregroundStyle(DS.Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
                 Spacer(minLength: 0)
                 panelToggle
             }
+
             if snapshot.phase == .finishing { savingProgress }
-            Text(metricsLine)
-                .font(.caption.monospacedDigit())
+
+            trainingMetrics
+            if let detail = secondaryMetrics {
+                Text(detail)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(DS.Palette.textTertiary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 2)
+            }
+
+            if snapshot.phase != .finishing { runControls }
+
+            trainingStatus
+            deviceFooter
+        }
+        .padding(.vertical, 2)
+    }
+
+    /// A balanced three-column summary. The counter is explicitly labelled as iterations:
+    /// these are optimizer steps, not captured camera frames.
+    private var trainingMetrics: some View {
+        HStack(spacing: 0) {
+            trainingMetric(title: L10n.text("迭代"), symbol: "cube",
+                           value: "\(snapshot.iteration.formatted()) / \(snapshot.total.formatted())")
+            metricDivider
+            trainingMetric(title: L10n.text("用時"), symbol: "clock",
+                           value: Self.clockDuration(snapshot.elapsedSeconds))
+            metricDivider
+            trainingMetric(title: L10n.text("速度"), symbol: "speedometer",
+                           value: iterationRateText)
+        }
+        .padding(.horizontal, DS.Space.xs)
+        .padding(.vertical, DS.Space.s)
+        .background(DS.Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous)
+            .strokeBorder(DS.Palette.stroke, lineWidth: 0.5))
+        .accessibilityIdentifier("trainingMetrics")
+    }
+
+    private var metricDivider: some View {
+        Rectangle()
+            .fill(DS.Palette.stroke)
+            .frame(width: 1, height: 34)
+            .padding(.horizontal, 2)
+            .accessibilityHidden(true)
+    }
+
+    private func trainingMetric(title: String, symbol: String, value: String) -> some View {
+        VStack(spacing: 5) {
+            Label(title, systemImage: symbol)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(DS.Palette.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(value)
+                .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(DS.Palette.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var iterationRateText: String {
+        guard let seconds = snapshot.secondsPerIteration, seconds.isFinite, seconds > 0 else { return "—" }
+        return String(format: "%.1f it/s", 1 / seconds)
+    }
+
+    /// Secondary optimizer diagnostics remain available without competing with the three
+    /// headline metrics.
+    private var secondaryMetrics: String? {
+        var parts: [String] = []
+        if snapshot.gaussians > 0 {
+            parts.append(String(format: L10n.text("%@ 個高斯"), snapshot.gaussians.formatted()))
+        }
+        if let loss = snapshot.loss {
+            parts.append(String(format: L10n.text("損失 %.4f"), loss))
+        }
+        if let psnr = snapshot.psnr {
+            parts.append(String(format: "PSNR %.1f dB", psnr))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
+    }
+
+    private static func clockDuration(_ seconds: Double) -> String {
+        let value = Int(max(0, seconds.rounded()))
+        return String(format: "%02d:%02d:%02d", value / 3600, (value / 60) % 60, value % 60)
+    }
+
+    /// The changing foreground/background policy is presented as a calm status strip.
+    private var trainingStatus: some View {
+        HStack(alignment: .center, spacing: DS.Space.s) {
+            Image(systemName: footnote.symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(statusTint)
+            Text(footnote.text)
+                .font(.caption)
                 .foregroundStyle(DS.Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if snapshot.phase != .finishing { runControls }
-            Label(footnote.text, systemImage: footnote.symbol)
-                .font(.caption2).foregroundStyle(DS.Palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                if let checkpoint = snapshot.checkpointIteration {
-                    Label(L10n.text("已儲存至第 \(checkpoint.formatted()) 次迭代"), systemImage: "checkmark.icloud")
-                }
-                Spacer()
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, DS.Space.m)
+        .padding(.vertical, DS.Space.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(statusTint.opacity(0.10), in: RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.l, style: .continuous)
+            .strokeBorder(statusTint.opacity(0.24), lineWidth: 0.5))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var statusTint: Color {
+        snapshot.phase == .paused ? DS.Palette.warning : DS.Palette.success
+    }
+
+    /// Device and allocation details are deliberately quiet, like the reference design.
+    private var deviceFooter: some View {
+        HStack(alignment: .center, spacing: DS.Space.s) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 17, weight: .regular))
+                .foregroundStyle(DS.Palette.textSecondary)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(hardwareSummary)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(DS.Palette.textSecondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(L10n.text("App 記憶體 \(snapshot.footprintMB) MB・訓練配置 \(snapshot.plannedMB) MB"))
+                    .font(.caption2)
+                    .foregroundStyle(DS.Palette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .font(.caption2)
-            .foregroundStyle(DS.Palette.textTertiary)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 3)
+    }
+
+    private var hardwareSummary: String {
+        let memoryGB = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
+        let gpuName = MTLCreateSystemDefaultDevice()?.name ?? "Metal GPU"
+        return "\(hardwareModelName) · \(String(format: "%.1f", memoryGB)) GB · GPU: \(gpuName)"
+    }
+
+    private var hardwareModelName: String {
+        var systemInfo = utsname()
+        uname(&systemInfo)
+        let machineCapacity = MemoryLayout.size(ofValue: systemInfo.machine)
+        let identifier = withUnsafePointer(to: &systemInfo.machine) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: machineCapacity) {
+                String(cString: $0)
+            }
+        }
+        switch identifier {
+        case "iPhone13,1": return "iPhone 12 mini"
+        case "iPhone13,2": return "iPhone 12"
+        case "iPhone13,3": return "iPhone 12 Pro"
+        case "iPhone13,4": return "iPhone 12 Pro Max"
+        default: return UIDevice.current.localizedModel
         }
     }
 
@@ -474,44 +631,60 @@ struct GaussianTrainingView: View {
 
     /// Pause or resume, save progress, stop, and finish now.
     private var runControls: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s) {
-            HStack(spacing: DS.Space.xs) {
+        VStack(spacing: DS.Space.xs) {
+            HStack(spacing: DS.Space.s) {
                 if snapshot.phase == .paused {
-                    Button { center.resume() } label: { Label(L10n.text("繼續訓練"), systemImage: "play.fill") }
-                        .buttonStyle(DSPrimaryButtonStyle())
-                        .accessibilityIdentifier("resumeTraining")
-                } else {
-                    Button { center.pause() } label: { Label(L10n.text("暫停"), systemImage: "pause.fill") }
-                        .buttonStyle(DSPrimaryButtonStyle(fill: true, isLoading: snapshot.phase == .preparing))
-                        .disabled(snapshot.phase != .running)
-                        .accessibilityIdentifier("pauseTraining")
-                }
-                Button { center.checkpoint() } label: { Label(L10n.text("儲存進度"), systemImage: "square.and.arrow.down") }
-                    .buttonStyle(DSIconButtonStyle(size: DS.Size.primaryHeight))
-                    .disabled(snapshot.phase != .running && snapshot.phase != .paused)
-                    .accessibilityIdentifier("checkpointTraining")
-                Button { confirmStop = true } label: { Label(L10n.text("停止訓練"), systemImage: "stop.fill") }
-                    .buttonStyle(DSIconButtonStyle(size: DS.Size.primaryHeight, foreground: DS.Palette.danger))
-                    .accessibilityIdentifier("stopTraining")
-                    .confirmationDialog(L10n.text("停止訓練？"), isPresented: $confirmStop, titleVisibility: .visible) {
-                        Button(L10n.text("停止並保留進度")) { center.cancel(keepCheckpoint: true) }
-                        Button(L10n.text("停止並刪除這次訓練"), role: .destructive) { center.cancel(keepCheckpoint: false) }
-                        Button(L10n.text("繼續訓練"), role: .cancel) {}
-                    } message: {
-                        Text(L10n.text("保留進度時會先儲存目前的檢查點，之後可從掃描紀錄繼續。"))
+                    Button { center.resume() } label: {
+                        Label(L10n.text("繼續訓練"), systemImage: "play.fill")
+                            .frame(maxWidth: .infinity)
                     }
-            }
-            // Good enough already: keep the current model as the result and end the run.
-            Button { confirmFinish = true } label: { Label(L10n.text("完成並保存模型"), systemImage: "checkmark.seal") }
-                .buttonStyle(DSSecondaryButtonStyle(fill: true, tint: DS.Palette.success))
-                .disabled((snapshot.phase != .running && snapshot.phase != .paused) || snapshot.iteration <= snapshot.startIteration)
-                .accessibilityIdentifier("finishTraining")
-                .confirmationDialog(L10n.text("現在完成並保存模型？"), isPresented: $confirmFinish, titleVisibility: .visible) {
-                    Button(L10n.text("完成並保存")) { center.finishNow() }
+                    .buttonStyle(DSPrimaryButtonStyle())
+                    .accessibilityIdentifier("resumeTraining")
+                } else {
+                    Button { center.pause() } label: {
+                        Label(L10n.text("暫停"), systemImage: "pause.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(DSPrimaryButtonStyle(fill: true, isLoading: snapshot.phase == .preparing))
+                    .disabled(snapshot.phase != .running)
+                    .accessibilityIdentifier("pauseTraining")
+                }
+
+                Button { center.checkpoint() } label: {
+                    Label(L10n.text("儲存進度"), systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(DSIconButtonStyle(size: 52))
+                .disabled(snapshot.phase != .running && snapshot.phase != .paused)
+                .accessibilityIdentifier("checkpointTraining")
+
+                Button { confirmStop = true } label: {
+                    Label(L10n.text("停止訓練"), systemImage: "stop.fill")
+                }
+                .buttonStyle(DSIconButtonStyle(size: 52, foreground: DS.Palette.danger))
+                .accessibilityIdentifier("stopTraining")
+                .confirmationDialog(L10n.text("停止訓練？"), isPresented: $confirmStop, titleVisibility: .visible) {
+                    Button(L10n.text("停止並保留進度")) { center.cancel(keepCheckpoint: true) }
+                    Button(L10n.text("停止並刪除這次訓練"), role: .destructive) { center.cancel(keepCheckpoint: false) }
                     Button(L10n.text("繼續訓練"), role: .cancel) {}
                 } message: {
-                    Text(L10n.text("以目前的訓練結果建立模型並結束訓練。之後可以用「加強模型」繼續訓練它。"))
+                    Text(L10n.text("保留進度時會先儲存目前的檢查點，之後可從掃描紀錄繼續。"))
                 }
+            }
+
+            // Keep the early-finish action, but subordinate it to the primary training controls.
+            Button { confirmFinish = true } label: {
+                Label(L10n.text("完成並保存模型"), systemImage: "checkmark.seal")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(DSSecondaryButtonStyle(fill: true, tint: DS.Palette.success))
+            .disabled((snapshot.phase != .running && snapshot.phase != .paused) || snapshot.iteration <= snapshot.startIteration)
+            .accessibilityIdentifier("finishTraining")
+            .confirmationDialog(L10n.text("現在完成並保存模型？"), isPresented: $confirmFinish, titleVisibility: .visible) {
+                Button(L10n.text("完成並保存")) { center.finishNow() }
+                Button(L10n.text("繼續訓練"), role: .cancel) {}
+            } message: {
+                Text(L10n.text("以目前的訓練結果建立模型並結束訓練。之後可以用「加強模型」繼續訓練它。"))
+            }
         }
     }
 

@@ -601,6 +601,18 @@ Measured on the Mac GPU with the same Metal source:
 
 **Not yet measured on an iPhone:** other models than the iPhone 17 Pro, the High preset and full-resolution training, and the app's training screen with live previews. Mac and Simulator numbers say nothing about phone memory safety or timing.
 
+## Live training panel
+
+During an on-device run, the floating panel groups the information and controls in this order:
+
+- The progress ring, current training stage, and remaining-time estimate.
+- Three primary metrics: optimizer iterations completed / total iterations, elapsed time, and iteration throughput in iterations per second.
+- Secondary diagnostics: Gaussian count, loss, and PSNR when available.
+- Pause or resume, save checkpoint, and stop controls. The separate finish-and-save action remains available once the run has enough work to produce a model.
+- The current app-background policy, device/GPU identification, app memory footprint, and planned training allocation.
+
+The panel can collapse to give the live model preview more room. “Iterations” are optimizer steps, not captured camera frames; the displayed throughput is iterations per second, not camera FPS.
+
 ## Provenance and licences
 
 The trainer is part of this personal research project, which is not a product of or endorsed by any employer or organisation. It is licensed under the [PolyForm Noncommercial License 1.0.0](../LICENSE): commercial use is not permitted under this licence. Redistribution must provide the licence terms or their URL and the `Required Notice:` author attribution in [NOTICE](../NOTICE). Previously granted Apache 2.0 permissions are not revoked; see [licensing scope and history](LICENSING.md). Third-party patents may cover some methods; this licence does not grant rights to them.
