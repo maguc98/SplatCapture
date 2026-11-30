@@ -51,26 +51,26 @@ struct HUDOverlay: View {
             bottomCluster
             if controller.phase == .scanning {
                 LivePointCloudMiniPreview(controller: controller)
-                    .frame(width: 142, height: 100)
+                    .frame(width: landscape ? 188 : 142, height: landscape ? 132 : 100)
                     .overlay(alignment: .topLeading) {
-                        HStack(spacing: 4) {
-                            Circle().fill(DS.Palette.success).frame(width: 5, height: 5)
+                        HStack(spacing: 5) {
+                            Circle().fill(DS.Palette.success).frame(width: 6, height: 6)
                             Text(L10n.text("实时点云"))
-                                .font(.caption2.weight(.semibold))
+                                .font(.caption.weight(.semibold))
                             Text(controller.livePreviewPointCount.formatted())
-                                .font(.caption2.monospacedDigit())
+                                .font(.caption.monospacedDigit())
                         }
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 4)
-                        .background(.black.opacity(0.48), in: Capsule())
-                        .padding(5)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background(.black.opacity(0.52), in: Capsule())
+                        .padding(7)
                         .allowsHitTesting(false)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: landscape ? 20 : 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: landscape ? 20 : 16, style: .continuous).stroke(.white.opacity(0.24), lineWidth: 1))
                     .padding(.leading, DS.Space.m)
-                    .padding(.bottom, 176)
+                    .padding(.bottom, landscape ? 108 : 176)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     .transition(.opacity.combined(with: .scale(scale: 0.92)))
                     .zIndex(4)
@@ -321,10 +321,28 @@ struct HUDOverlay: View {
     @ViewBuilder
     private var guidanceBanner: some View {
         if let g = guidance {
-            DSStatusPill(text: g.text, symbol: g.symbol, tone: g.tone)
-                .frame(maxWidth: DS.Size.panelMaxWidth)
-                .transition(.move(edge: .top).combined(with: .opacity))
-                .allowsHitTesting(false)
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: g.symbol)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(g.tone.color)
+                    .frame(width: 38, height: 38)
+                    .background(g.tone.color.opacity(0.14), in: Circle())
+                    .accessibilityHidden(true)
+                Text(g.text)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: landscape ? 560 : DS.Size.panelMaxWidth)
+            .hudGlass(RoundedRectangle(cornerRadius: 22, style: .continuous), tint: g.tone.color)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .allowsHitTesting(false)
         }
     }
 
