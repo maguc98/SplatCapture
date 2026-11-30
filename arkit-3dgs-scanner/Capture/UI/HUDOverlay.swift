@@ -126,15 +126,24 @@ struct HUDOverlay: View {
         }
     }
 
-    private var statusPill: some View {
-        DSStatusPill(text: phaseTitle, symbol: phaseSymbol, tone: phaseTone,
-                     pulsing: controller.phase == .scanning && controller.trackingReady, maxLines: 1)
-            .allowsHitTesting(false)
-    }
-
     private var statusHeader: some View {
-        HStack(spacing: 10) {
-            statusPill
+        HStack(spacing: 8) {
+            if controller.phase == .scanning && controller.trackingReady {
+                Circle()
+                    .fill(DS.Palette.record)
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: phaseSymbol)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(phaseTone.color)
+                    .accessibilityHidden(true)
+            }
+            Text(phaseTitle)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
             if controller.phase == .scanning, let scanStartedAt {
                 Text(scanStartedAt, style: .timer)
                     .font(.caption.monospacedDigit().weight(.semibold))
@@ -144,9 +153,9 @@ struct HUDOverlay: View {
                     .accessibilityLabel(L10n.text("扫描耗时"))
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .hudGlass(Capsule())
+        .padding(.horizontal, 13)
+        .padding(.vertical, 9)
+        .hudGlass(Capsule(), tint: phaseTone == .neutral ? nil : phaseTone.color)
         .accessibilityElement(children: .combine)
     }
 
