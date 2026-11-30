@@ -356,7 +356,17 @@ struct HUDOverlay: View {
         guard controller.phase == .scanning else { return nil }
         let a = controller.assessment
         if a.showsBlockingWarning, let w = a.worst {
-            return Guidance(text: a.blockReason?.message ?? w.message, symbol: w.symbol, tone: .danger)
+            if let reason = a.blockReason {
+                if case .features = reason {
+                    return Guidance(
+                        text: L10n.text("紋理不足・請對準有細節的表面・可緩慢移動設備，靠近物體或增加表面紋理"),
+                        symbol: w.symbol,
+                        tone: .danger
+                    )
+                }
+                return Guidance(text: reason.message, symbol: w.symbol, tone: .danger)
+            }
+            return Guidance(text: w.message, symbol: w.symbol, tone: .danger)
         }
         // 正在掉幀：這是實測結果不是推估，優先於所有「可能會怎樣」的提示
         if controller.recentRejectCount >= 4 {
